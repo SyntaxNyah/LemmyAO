@@ -14,6 +14,11 @@ export interface LayoutFile {
   panelLayout: PanelLayout;
   /** Portrait's viewport height as a fraction of the window; 0 keeps the default. */
   layoutViewportPortrait: number;
+  /**
+   * Lowercased character names in favourite order. Absent when the export left
+   * them out, so an older or deliberately lean file never clears them.
+   */
+  favouriteCharacters?: string[];
 }
 
 const TABS = new Set<string>(DEFAULT_TABS.map((tab) => tab.id));
@@ -23,6 +28,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const clampPortrait = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+
+/** Lowercased names in the order given, deduped; undefined when there's no list. */
+const favouriteNames = (value: unknown): string[] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  const names = value
+    .filter((name): name is string => typeof name === "string")
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean);
+  return [...new Set(names)];
+};
 
 /** Whether a saved tree has at least one tab this client knows about. */
 function hasKnownTab(node: unknown): boolean {
@@ -40,22 +55,32 @@ function hasKnownTab(node: unknown): boolean {
 }
 
 /** A layout as a shareable file, normalized so every tab is present exactly once. */
-export function layoutFileFor(layout: PanelLayout, portrait: number): LayoutFile {
+export function layoutFileFor(
+  layout: PanelLayout,
+  portrait: number,
+  favouriteCharacters?: readonly string[],
+): LayoutFile {
   return {
     format: LAYOUT_FORMAT,
     version: LAYOUT_VERSION,
     panelLayout: normalize(layout),
     layoutViewportPortrait: clampPortrait(portrait),
+    // Only present when the exporter opted in, even if the list is empty.
+    ...(favouriteCharacters === undefined ? {} : { favouriteCharacters: favouriteNames(favouriteCharacters) ?? [] }),
   };
 }
 
 /** The layout currently in use. A fresh install exports the default layout. */
-export function layoutFileData(): LayoutFile {
-  return layoutFileFor(loadLayout(settings.panelLayout, settings.tabOrder), settings.layoutViewportPortrait);
+export function layoutFileData(favouriteCharacters?: readonly string[]): LayoutFile {
+  return layoutFileFor(
+    loadLayout(settings.panelLayout, settings.tabOrder),
+    settings.layoutViewportPortrait,
+    favouriteCharacters,
+  );
 }
 
-export function layoutFileText(): string {
-  return `${JSON.stringify(layoutFileData(), null, 2)}\n`;
+export function layoutFileText(favouriteCharacters?: readonly string[]): string {
+  return `${JSON.stringify(layoutFileData(favouriteCharacters), null, 2)}\n`;
 }
 
 /**
@@ -109,5 +134,6 @@ export function parseLayoutFile(text: string): LayoutFile {
     version: LAYOUT_VERSION,
     panelLayout: loadLayout(JSON.stringify(saved), []),
     layoutViewportPortrait: clampPortrait(parsed.layoutViewportPortrait),
+    favouriteCharacters: favouriteNames(parsed.favouriteCharacters),
   };
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { state } from "../../core/state";
-import { getFavourites, setFavourites } from "../../core/settings";
+import { getFavouriteCharacters, migrateFavouriteCharacters, setFavouriteCharacters } from "../../core/settings";
 import { pickCharacter, sendOOC } from "../../core/commands";
 import { characterFolder } from "../../core/character";
 import AssetImage from "./AssetImage.vue";
@@ -10,7 +10,7 @@ import { orderCharacters, type CharacterChoice } from "./characterOrder";
 
 const query = ref("");
 const search = ref<HTMLInputElement>();
-const favourites = ref(new Set<number>());
+const favourites = ref(new Set<string>());
 
 // Big rosters (thousands) render a first screenful, then the rest once the
 // list is open or typing in the search pauses.
@@ -26,24 +26,40 @@ watch(query, () => renderRestSoon(200));
 watch(charSelectOpen, async (open) => {
   if (!open) return;
   requestAnimationFrame(() => renderRestSoon(0));
-  favourites.value = getFavourites(state.server.assetHost);
+  const host = state.server.assetHost;
+  favourites.value = state.characters.length
+    ? migrateFavouriteCharacters(host, (id) => state.characters[id]?.name)
+    : getFavouriteCharacters(host);
   query.value = "";
   await nextTick();
   search.value?.focus();
 });
 
-function toggleFavourite(id: number) {
+function toggleFavourite(name: string) {
+  const key = name.trim().toLowerCase();
   const next = new Set(favourites.value);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
   favourites.value = next;
-  setFavourites(state.server.assetHost, next);
+  setFavouriteCharacters(state.server.assetHost, next);
 }
 
 const tiles = computed(() => {
   const q = query.value.trim().toLowerCase();
+  const favouriteOrder = new Map([...favourites.value].map((name, index) => [name, index]));
   const choices = state.characters
-    .map((c, id) => ({ id, name: c?.name ?? "", taken: !!c?.taken, favourite: favourites.value.has(id), current: state.self.charId === id }))
+    .map((c, id) => {
+      const name = c?.name ?? "";
+      const order = favouriteOrder.get(name.trim().toLowerCase());
+      return {
+        id,
+        name,
+        taken: !!c?.taken,
+        favourite: order !== undefined,
+        favouriteOrder: order,
+        current: state.self.charId === id,
+      };
+    })
     .filter((t) => t.name && (!q || t.name.toLowerCase().includes(q)));
   return orderCharacters(choices);
 });
@@ -126,7 +142,7 @@ function close() {
             :class="{ on: t.favourite }"
             :aria-pressed="t.favourite"
             :aria-label="t.favourite ? `Remove ${t.name} from favorites` : `Add ${t.name} to favorites`"
-            @click="toggleFavourite(t.id)"
+            @click="toggleFavourite(t.name)"
           >
             ★
           </button>

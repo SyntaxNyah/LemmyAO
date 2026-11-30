@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { settings, setSetting, resetSettings, type SettingKey } from "../../core/settings";
+import { getFavouriteCharacters, settings, setSetting, resetSettings, type SettingKey } from "../../core/settings";
 import { exportLog } from "../../dom/exportLog";
 import { modcall_test } from "../../dom/modCallTest";
 import downloadFile from "../../services/downloadFile";
@@ -35,7 +35,7 @@ const SECTIONS: Record<string, string> = {
   appearance:
     "appearance theme modern classic accent colour color font dialogue chatbox courtroom 16:9 widescreen aspect inset offset pan tilt desks penalty bar hp health judge",
   chat: "chat callwords mention modcall sound",
-  layout: "layout tabs tab order arrange move split edit mode resize size panels export import share json file",
+  layout: "layout tabs tab order arrange move split edit mode resize size panels export import share json file favourite favorite favourites favorites character characters star",
   log: "log chat log download export transcript txt html",
   server: "server name address software version players description list leave disconnect exit",
   advanced: "advanced reset defaults",
@@ -100,6 +100,8 @@ function reset() {
 const layoutInput = ref<HTMLInputElement>();
 const layoutNotice = ref("");
 const layoutNoticeError = ref(false);
+/** Off by default, so a shared layout doesn't carry the sender's favourites unless asked. */
+const includeFavourites = ref(false);
 /** A layout is a few hundred bytes; anything this big is not one. */
 const MAX_LAYOUT_FILE = 64 * 1024;
 
@@ -108,8 +110,11 @@ const chooseLayoutFile = () => layoutInput.value?.click();
 function exportLayout() {
   try {
     const timestamp = new Date().toISOString().replace(/[T:.]/g, "-").slice(0, 19);
-    downloadFile(layoutFileText(), `lemmyao-layout-${timestamp}.json`, "application/json;charset=utf-8");
-    layoutNotice.value = "Layout exported.";
+    const favourites = includeFavourites.value
+      ? [...getFavouriteCharacters(state.server.assetHost)]
+      : undefined;
+    downloadFile(layoutFileText(favourites), `lemmyao-layout-${timestamp}.json`, "application/json;charset=utf-8");
+    layoutNotice.value = favourites !== undefined ? "Layout and favourites exported." : "Layout exported.";
     layoutNoticeError.value = false;
   } catch {
     layoutNotice.value = "Could not export the layout.";
@@ -129,8 +134,8 @@ async function importLayoutFile(event: Event) {
     return;
   }
   try {
-    applyLayoutText(await file.text());
-    layoutNotice.value = "Layout imported.";
+    const layout = applyLayoutText(await file.text());
+    layoutNotice.value = layout.favouriteCharacters !== undefined ? "Layout and favourites imported." : "Layout imported.";
     layoutNoticeError.value = false;
   } catch (error) {
     layoutNotice.value = error instanceof Error ? error.message : "Could not import that layout.";
@@ -256,8 +261,13 @@ const checkbox = (key: SettingKey) => ({
           @change="importLayoutFile"
         />
       </div>
+      <label class="check">
+        <input v-model="includeFavourites" type="checkbox" />
+        Include favourite characters
+      </label>
       <p class="muted">
-        Export your layout as a JSON file, or import someone else's. Importing replaces your current layout.
+        Export your layout as a JSON file, or import someone else's. Importing replaces your current layout. Tick the box
+        to include your favourited characters; a file that has them replaces your favourites on import.
       </p>
       <p v-if="layoutNotice" :class="layoutNoticeError ? 'danger-text' : 'muted'" role="status" data-layout-status>
         {{ layoutNotice }}

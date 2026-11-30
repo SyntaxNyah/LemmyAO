@@ -5,8 +5,9 @@ import {
   setSetting,
   resetSettings,
   reloadSettings,
-  getFavourites,
-  setFavourites,
+  getFavouriteCharacters,
+  setFavouriteCharacters,
+  migrateFavouriteCharacters,
   getFavouriteBackgrounds,
   setFavouriteBackgrounds,
 } from "../core/settings";
@@ -118,19 +119,43 @@ describe("settings", () => {
   });
 });
 
-describe("favourites", () => {
-  test("are stored per asset host", () => {
-    setFavourites("https://a.example/", [1, 5]);
-    expect([...getFavourites("https://a.example/")]).toEqual([1, 5]);
-    expect(getFavourites("https://b.example/").size).toBe(0);
-    expect(localStorage.getItem("favourites_https://a.example/")).toBe("[1,5]");
+describe("character favourites", () => {
+  test("are stored per asset host, by name and in the order starred", () => {
+    setFavouriteCharacters("https://a.example/", ["Phoenix", "edgeworth", "Phoenix", " "]);
+    expect([...getFavouriteCharacters("https://a.example/")]).toEqual(["phoenix", "edgeworth"]);
+    expect(getFavouriteCharacters("https://b.example/").size).toBe(0);
+    expect(localStorage.getItem("favouriteCharacters_https://a.example/")).toBe('["phoenix","edgeworth"]');
   });
 
   test("survive corrupt storage", () => {
+    localStorage.setItem("favouriteCharacters_h", "{not json");
+    expect(getFavouriteCharacters("h").size).toBe(0);
+    localStorage.setItem("favouriteCharacters_h", '["GS4", 7, "Anime", " gs4 "]');
+    expect([...getFavouriteCharacters("h")]).toEqual(["gs4", "anime"]);
+  });
+
+  test("move legacy roster ids to names once", () => {
+    localStorage.setItem("favourites_h", "[4,1,9]");
+    const roster = ["Fenomeno3D", "test3d", "1127-cti", "Phoenix", "Edgeworth"];
+
+    expect([...migrateFavouriteCharacters("h", (id) => roster[id])]).toEqual(["edgeworth", "test3d"]);
+    expect(localStorage.getItem("favouriteCharacters_h")).toBe('["edgeworth","test3d"]');
+    expect(localStorage.getItem("favourites_h")).toBeNull();
+    // The translated list wins from now on.
+    expect([...migrateFavouriteCharacters("h", () => "Phoenix")]).toEqual(["edgeworth", "test3d"]);
+  });
+
+  test("a legacy list does not overwrite names already stored", () => {
+    localStorage.setItem("favouriteCharacters_h", '["edgeworth"]');
+    localStorage.setItem("favourites_h", "[1]");
+    expect([...migrateFavouriteCharacters("h", () => "Phoenix")]).toEqual(["edgeworth"]);
+    expect(localStorage.getItem("favourites_h")).toBeNull();
+  });
+
+  test("a corrupt legacy list is dropped", () => {
     localStorage.setItem("favourites_h", "{not json");
-    expect(getFavourites("h").size).toBe(0);
-    localStorage.setItem("favourites_h", '[1,"x",2.5,3]');
-    expect([...getFavourites("h")]).toEqual([1, 3]);
+    expect(migrateFavouriteCharacters("h", () => "Phoenix").size).toBe(0);
+    expect(localStorage.getItem("favourites_h")).toBeNull();
   });
 });
 

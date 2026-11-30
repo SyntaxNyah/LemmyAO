@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { reloadSettings, resetSettings, setSetting, settings } from "../core/settings";
+import {
+  getFavouriteCharacters,
+  reloadSettings,
+  resetSettings,
+  setFavouriteCharacters,
+  setSetting,
+  settings,
+} from "../core/settings";
 import { defaultLayout, flatTabs, loadLayout, moveTab, type PanelLayout } from "../ui/client/panelLayout";
 import {
   LAYOUT_COOKIE,
@@ -134,5 +141,21 @@ describe("shared layout cookie", () => {
     expect(() => syncSharedLayout()).not.toThrow();
     expect(settings.panelLayout).toBe("");
     expect(settings.layoutViewportPortrait).toBe(0);
+  });
+
+  test("the shared layout cookie does not carry favourites", () => {
+    setFavouriteCharacters("https://webao.example/", ["Phoenix"]);
+    mirrorLayout(custom("music"), 0.44);
+
+    // The other scheme starts without this scheme's localStorage, and the
+    // layout-only cookie must not restore its favourites.
+    setUrl(HTTP);
+    localStorage.clear();
+    resetSettings();
+    reloadSettings();
+    syncSharedLayout();
+
+    expect(settings.layoutViewportPortrait).toBe(0.44);
+    expect(getFavouriteCharacters("https://webao.example/").size).toBe(0);
   });
 });

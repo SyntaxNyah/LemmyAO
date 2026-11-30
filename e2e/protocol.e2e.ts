@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { joinAs, launch, openClient, settle, spectate, startServer, wires, type Server } from "./harness";
+import { joinAs, launch, openCharacterPicker, openClient, settle, spectate, starCharacter, startServer, wires, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -164,11 +164,10 @@ describe("protocol", () => {
     expect(wires(page).some((w) => w.startsWith("C: PE#") && w.includes("test.png"))).toBe(true);
   });
 
-  test("character select puts the current character first", async () => {
+  test("character select puts the current character first and keeps favourites in star order", async () => {
     const page = await openClient(browser, server);
     await joinAs(page, "Phoenix");
-    await clickButton(page, ".panel", "Change character");
-    await page.waitForSelector(".sheet .tile .pick");
+    await openCharacterPicker(page);
 
     const first = await page.$eval(".sheet .tile", (tile) => ({
       name: tile.querySelector(".name")?.textContent?.trim(),
@@ -177,8 +176,32 @@ describe("protocol", () => {
     }));
     expect(first).toEqual({ name: "Phoenix", current: true, selected: "true" });
 
-    // The star on the current tile can favorite the character you just picked.
+    // Star the current character, then two more in reverse roster order:
+    // Edgeworth is id 4 and test3d is id 1, so roster order would put test3d first.
     await page.click(".sheet .tile .star");
-    expect(await page.$eval(".sheet .tile .star", (star) => star.getAttribute("aria-pressed"))).toBe("true");
+    await starCharacter(page, "Edgeworth");
+    await starCharacter(page, "test3d");
+
+    // Reopening keeps the pinned group in the order the stars were clicked.
+    await page.click('.sheet [aria-label="Close"]');
+    await page.waitForFunction(() => !document.querySelector(".sheet"));
+    await openCharacterPicker(page);
+    const pinned = await page.$$eval(".sheet .tile .name", (names) =>
+      names.slice(0, 3).map((name) => name.textContent?.trim()),
+    );
+    expect(pinned).toEqual(["Phoenix", "Edgeworth", "test3d"]);
+
+    // A reload keeps the names (not roster indexes) and their order.
+    await page.reload({ waitUntil: "load" });
+    await page.waitForSelector(".sheet .tile .pick");
+    await page.waitForFunction(() => {
+      const names = [...document.querySelectorAll(".sheet .tile .name")].map((name) => name.textContent?.trim());
+      return names[0] === "Phoenix" && names[1] === "Edgeworth" && names[2] === "test3d";
+    });
+    const stored = await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((name) => name.startsWith("favouriteCharacters_"));
+      return key ? JSON.parse(localStorage.getItem(key)!) : null;
+    });
+    expect(stored).toEqual(["phoenix", "edgeworth", "test3d"]);
   });
 });

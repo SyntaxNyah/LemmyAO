@@ -172,20 +172,59 @@ export function reloadSettings() {
   Object.assign(state, loadAll());
 }
 
-const favouritesKey = (host: string) => `favourites_${host}`;
+/** Old integer-id key; only read once, to carry a player's list over to names. */
+const legacyFavouritesKey = (host: string) => `favourites_${host}`;
+const favouriteCharactersKey = (host: string) => `favouriteCharacters_${host}`;
 
-/** Favourite character ids, stored per asset host. */
-export function getFavourites(host: string): Set<number> {
+const favouriteName = (name: string) => name.trim().toLowerCase();
+
+/**
+ * Favourite character names (lowercased), in the order they were favourited,
+ * stored per asset host. Names survive a reordered roster, unlike the old
+ * integer ids.
+ */
+export function getFavouriteCharacters(host: string): Set<string> {
   try {
-    const parsed = JSON.parse(read(favouritesKey(host)) ?? "[]");
-    return new Set(Array.isArray(parsed) ? parsed.filter(Number.isInteger) : []);
+    const parsed = JSON.parse(read(favouriteCharactersKey(host)) ?? "[]");
+    return new Set(
+      Array.isArray(parsed)
+        ? parsed
+          .filter((name): name is string => typeof name === "string")
+          .map(favouriteName)
+          .filter(Boolean)
+        : [],
+    );
   } catch {
     return new Set();
   }
 }
 
-export function setFavourites(host: string, ids: Iterable<number>) {
-  write(favouritesKey(host), JSON.stringify([...ids]));
+export function setFavouriteCharacters(host: string, names: Iterable<string>) {
+  const unique = new Set([...names].map(favouriteName).filter(Boolean));
+  write(favouriteCharactersKey(host), JSON.stringify([...unique]));
+}
+
+/**
+ * Translates the old roster-index favourites to names once, then drops the old
+ * key. `nameForId` resolves an id against the current roster; ids the roster no
+ * longer has are dropped.
+ */
+export function migrateFavouriteCharacters(host: string, nameForId: (id: number) => string | undefined): Set<string> {
+  if (read(favouriteCharactersKey(host)) !== null) {
+    write(legacyFavouritesKey(host), null);
+    return getFavouriteCharacters(host);
+  }
+
+  let ids: number[] = [];
+  try {
+    const parsed = JSON.parse(read(legacyFavouritesKey(host)) ?? "[]");
+    ids = Array.isArray(parsed) ? parsed.filter(Number.isInteger) : [];
+  } catch {
+    // A corrupt legacy list has nothing to carry over.
+  }
+  if (ids.length) setFavouriteCharacters(host, ids.map(nameForId).filter((name): name is string => !!name));
+  write(legacyFavouritesKey(host), null);
+  return getFavouriteCharacters(host);
 }
 
 const backgroundFavouritesKey = (host: string) => `favouriteBackgrounds_${host}`;

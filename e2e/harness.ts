@@ -233,6 +233,26 @@ export async function spectate(page: Page) {
 
 export const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Opens the character picker from the IC Options panel. */
+export async function openCharacterPicker(page: Page) {
+  await page.evaluate(() => {
+    const button = [...document.querySelectorAll(".panel button")].find((b) => b.textContent?.trim() === "Change character");
+    (button as HTMLElement).click();
+  });
+  await page.waitForSelector(".sheet .tile .pick");
+}
+
+/** Toggles the star on the character tile with this name. */
+export async function starCharacter(page: Page, name: string) {
+  await page.evaluate((wanted) => {
+    const tile = [...document.querySelectorAll(".sheet .tile")].find(
+      (t) => t.querySelector(".name")?.textContent?.trim() === wanted,
+    );
+    (tile!.querySelector(".star") as HTMLElement).click();
+  }, name);
+  await settle(50);
+}
+
 export type Box = { left: number; top: number; width: number; height: number; right: number; bottom: number };
 
 export const rect = (page: Page, selector: string) =>

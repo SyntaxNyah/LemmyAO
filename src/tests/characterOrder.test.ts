@@ -21,6 +21,15 @@ describe("character order", () => {
     expect(ordered.map((c) => c.name)).toEqual(["Phoenix", "test3d", "Edgeworth", "Fenomeno3D"]);
   });
 
+  test("favorites keep the order they were starred in, not roster order", () => {
+    const ordered = orderCharacters([
+      choice(4, "Edgeworth", { favourite: true, favouriteOrder: 0 }),
+      choice(1, "test3d", { favourite: true, favouriteOrder: 1 }),
+      choice(2, "Fenomeno3D"),
+    ]);
+    expect(ordered.map((c) => c.name)).toEqual(["Edgeworth", "test3d", "Fenomeno3D"]);
+  });
+
   test("a current favorite is still first, and the input is not mutated", () => {
     const input = [choice(2, "B"), choice(1, "A", { current: true, favourite: true })];
     const ordered = orderCharacters(input);

@@ -8,12 +8,14 @@ import {
   dragTab,
   launch,
   layoutTree,
+  openCharacterPicker,
   openClient,
   panelsOnSlots,
   rect,
   setEditMode,
   settle,
   spectate,
+  starCharacter,
   startServer,
   type Server,
 } from "./harness";
@@ -35,6 +37,45 @@ const SIDE = ["log", "ooc", "areas", "music", "players", "background", "evidence
 const without = (...tabs: string[]) => SIDE.filter((t) => !tabs.includes(t));
 const LEFT = { column: [["viewport"], ["emotes"]] };
 const slot = (key: string) => `.slot[data-drop-slot="${key}"]`;
+
+/** A valid layout file; `extra` adds fields such as favouriteCharacters. */
+const layoutFile = (extra: Record<string, unknown> = {}) => ({
+  format: "lemmyao-layout",
+  version: 1,
+  panelLayout: {
+    root: {
+      kind: "split",
+      dir: "row",
+      size: 1,
+      children: [
+        { kind: "group", tabs: ["viewport", "emotes"], active: "viewport", size: 1 },
+        { kind: "group", tabs: SIDE, active: "music", size: 1 },
+      ],
+    },
+  },
+  layoutViewportPortrait: 0.4,
+  ...extra,
+});
+
+/** Clicks Export layout and returns the JSON handed to the download, without saving a file. */
+async function exportedLayout(page: Page) {
+  await page.evaluate(() => {
+    const holder = window as unknown as { __layoutBlob?: Blob };
+    holder.__layoutBlob = undefined;
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (blob: Blob) => {
+      holder.__layoutBlob = blob;
+      return create(blob);
+    };
+    // The download plumbing is unit-tested; keep headless Chrome from saving a file.
+    HTMLAnchorElement.prototype.click = () => {};
+  });
+  await page.evaluate(() => {
+    ([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Export layout") as HTMLElement).click();
+  });
+  await page.waitForFunction(() => (window as unknown as { __layoutBlob?: Blob }).__layoutBlob !== undefined);
+  return page.evaluate(async () => JSON.parse(await (window as unknown as { __layoutBlob: Blob }).__layoutBlob.text()));
+}
 
 async function editing(): Promise<Page> {
   const page = await openClient(browser, server);
@@ -163,22 +204,7 @@ describe("landscape layout", () => {
   test("a layout JSON file picked in Settings replaces the arrangement", async () => {
     const page = await editing();
     const path = join(tmpdir(), `lemmyao-layout-${Date.now()}.json`);
-    const imported = {
-      format: "lemmyao-layout",
-      version: 1,
-      panelLayout: {
-        root: {
-          kind: "split",
-          dir: "row",
-          size: 1,
-          children: [
-            { kind: "group", tabs: ["viewport", "emotes"], active: "viewport", size: 1 },
-            { kind: "group", tabs: SIDE, active: "music", size: 1 },
-          ],
-        },
-      },
-      layoutViewportPortrait: 0.4,
-    };
+    const imported = layoutFile();
 
     try {
       await Bun.write(path, JSON.stringify(imported));
@@ -190,6 +216,66 @@ describe("landscape layout", () => {
       expect(await layoutTree(page)).toEqual({ row: [["viewport", "emotes"], SIDE] });
       expect(await page.evaluate(() => localStorage.getItem("layoutViewportPortrait"))).toBe("0.4");
       expect(await page.evaluate(() => document.cookie)).toContain("lemmyao_layout=");
+    } finally {
+      await rm(path, { force: true });
+    }
+  });
+
+  test("exporting includes favourites only when the box is ticked", async () => {
+    const page = await editing();
+    await openCharacterPicker(page);
+    await starCharacter(page, "Edgeworth");
+    await starCharacter(page, "test3d");
+    await page.click('.sheet [aria-label="Spectate"]');
+    await page.waitForFunction(() => !document.querySelector(".sheet"));
+    await page.click('[data-tab="settings"]');
+
+    const included = () =>
+      page.evaluate(() => {
+        const label = [...document.querySelectorAll("label.check")].find(
+          (l) => l.textContent?.trim() === "Include favourite characters",
+        );
+        return (label!.querySelector("input") as HTMLInputElement).checked;
+      });
+    expect(await included()).toBe(false);
+    expect((await exportedLayout(page)).favouriteCharacters).toBeUndefined();
+
+    await page.evaluate(() => {
+      const label = [...document.querySelectorAll("label.check")].find(
+        (l) => l.textContent?.trim() === "Include favourite characters",
+      );
+      (label!.querySelector("input") as HTMLInputElement).click();
+    });
+    expect(await included()).toBe(true);
+    expect((await exportedLayout(page)).favouriteCharacters).toEqual(["edgeworth", "test3d"]);
+  });
+
+  test("importing a layout applies its favourites and pins them in file order", async () => {
+    const page = await openClient(browser, server);
+    await spectate(page);
+    await page.click('[data-tab="settings"]');
+    const path = join(tmpdir(), `lemmyao-layout-favourites-${Date.now()}.json`);
+    try {
+      await Bun.write(path, JSON.stringify(layoutFile({ favouriteCharacters: ["test3d", "Edgeworth"] })));
+      const input = await page.$('input[type="file"]');
+      expect(input).not.toBeNull();
+      await input!.uploadFile(path);
+      await page.waitForFunction(() =>
+        document.querySelector("[data-layout-status]")?.textContent?.includes("favourites imported"),
+      );
+
+      const stored = await page.evaluate(() => {
+        const key = Object.keys(localStorage).find((name) => name.startsWith("favouriteCharacters_"));
+        return key ? JSON.parse(localStorage.getItem(key)!) : null;
+      });
+      expect(stored).toEqual(["test3d", "edgeworth"]);
+
+      await page.click('[data-tab="emotes"]');
+      await openCharacterPicker(page);
+      const pinned = await page.$$eval(".sheet .tile .name", (names) =>
+        names.slice(0, 2).map((name) => name.textContent?.trim()),
+      );
+      expect(pinned).toEqual(["test3d", "Edgeworth"]);
     } finally {
       await rm(path, { force: true });
     }

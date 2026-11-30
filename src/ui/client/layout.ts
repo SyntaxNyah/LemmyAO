@@ -1,5 +1,6 @@
 import { computed, reactive, ref } from "vue";
-import { settings, setSetting } from "../../core/settings";
+import { settings, setFavouriteCharacters, setSetting } from "../../core/settings";
+import { state } from "../../core/state";
 import { loadLayout, type GroupRef, type PanelLayout, type Side } from "./panelLayout";
 import type { TabId } from "./tabs";
 import { parseLayoutFile, type LayoutFile } from "./layoutFile";
@@ -52,6 +53,10 @@ export function applyLayoutText(text: string): LayoutFile {
   draftPanels.value = null;
   setSetting("panelLayout", JSON.stringify(file.panelLayout));
   setSetting("layoutViewportPortrait", file.layoutViewportPortrait);
+  // A file exported without favourites leaves the current list alone.
+  if (file.favouriteCharacters !== undefined) {
+    setFavouriteCharacters(state.server.assetHost, file.favouriteCharacters);
+  }
   mirrorLayout(file.panelLayout, file.layoutViewportPortrait);
   return file;
 }

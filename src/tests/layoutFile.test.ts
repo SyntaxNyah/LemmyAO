@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { reloadSettings, resetSettings, setSetting, settings } from "../core/settings";
+import { getFavouriteCharacters, reloadSettings, resetSettings, setFavouriteCharacters, setSetting, settings } from "../core/settings";
+import { state } from "../core/state";
 import { defaultLayout, flatTabs, loadLayout, moveTab, type PanelLayout } from "../ui/client/panelLayout";
 import { DEFAULT_TABS } from "../ui/client/tabs";
 import { applyLayoutText } from "../ui/client/layout";
-import { layoutFileData, layoutFileText, parseLayoutFile } from "../ui/client/layoutFile";
+import { layoutFileData, layoutFileFor, layoutFileText, parseLayoutFile } from "../ui/client/layoutFile";
 
 const ALL = DEFAULT_TABS.map((tab) => tab.id);
 const sorted = (layout: PanelLayout) => flatTabs(layout).sort();
@@ -37,6 +38,37 @@ describe("layout files", () => {
     const file = layoutFileData();
     expect(file.panelLayout).toEqual(loadLayout("", []));
     expect(file.layoutViewportPortrait).toBe(0);
+  });
+
+  test("favourites are only exported when asked for", () => {
+    expect(layoutFileData().favouriteCharacters).toBeUndefined();
+    expect(JSON.parse(layoutFileText()).favouriteCharacters).toBeUndefined();
+    expect(layoutFileData([]).favouriteCharacters).toEqual([]);
+  });
+
+  test("an export with favourites lowercases, trims and dedupes them in order", () => {
+    const file = layoutFileFor(custom(), 0, ["Phoenix", " edgeworth ", "phoenix", ""]);
+    expect(file.favouriteCharacters).toEqual(["phoenix", "edgeworth"]);
+    expect(parseLayoutFile(JSON.stringify(file)).favouriteCharacters).toEqual(["phoenix", "edgeworth"]);
+  });
+
+  test("importing favourites applies them to the current asset host", () => {
+    state.server.assetHost = "https://a.example/";
+    setFavouriteCharacters("https://a.example/", ["edgeworth"]);
+
+    // A file exported without favourites leaves the current list untouched.
+    applyLayoutText(JSON.stringify(layoutFileData()));
+    expect([...getFavouriteCharacters("https://a.example/")]).toEqual(["edgeworth"]);
+
+    applyLayoutText(JSON.stringify(layoutFileFor(custom(), 0, ["Phoenix", "test3d"])));
+    expect([...getFavouriteCharacters("https://a.example/")]).toEqual(["phoenix", "test3d"]);
+  });
+
+  test("a malformed favourites list is ignored", () => {
+    const withFavourites = (value: unknown) =>
+      parseLayoutFile(JSON.stringify({ ...layoutFileData(), favouriteCharacters: value })).favouriteCharacters;
+    expect(withFavourites("Phoenix")).toBeUndefined();
+    expect(withFavourites(["Phoenix", 7, " "])).toEqual(["phoenix"]);
   });
 
   test("accepts a raw panelLayout value and a stringified one", () => {
