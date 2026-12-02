@@ -551,6 +551,13 @@ const pickedName = computed(() => state.characters[state.self.charId]?.name ?? "
   cursor: not-allowed;
 }
 
+/* The global coarse-pointer rule is overridden by this input's own 13px. */
+@media (pointer: coarse) {
+  .offset-input {
+    font-size: 16px;
+  }
+}
+
 .offset-value span {
   color: var(--text-muted);
   font-size: 12px;
