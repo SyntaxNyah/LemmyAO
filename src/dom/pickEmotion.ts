@@ -1,4 +1,5 @@
 import { client } from "../client";
+import { isPreanimDisabled } from "./switchPreanimDisabled";
 /**
  * Highlights and selects an emotion for in-character chat.
  * @param {string} emo the new emotion to be selected
@@ -21,9 +22,10 @@ export function pickEmotion(emo: number) {
   // A preanim sprite exists when char.ini names one (anything but "-"/"").
   // Turning it on here means the selected emote's preanimation plays for its
   // first message; resetICParams clears it afterwards so it doesn't replay.
+  // The persistent opt-out wins over the per-emote default.
   const preanim = client.emote.preanim;
   (<HTMLInputElement>document.getElementById("sendpreanim")).checked =
-    !!preanim && preanim !== "-" && preanim !== "";
+    !isPreanimDisabled() && !!preanim && preanim !== "-" && preanim !== "";
 
   (<HTMLInputElement>document.getElementById("client_inputbox")).focus();
 }

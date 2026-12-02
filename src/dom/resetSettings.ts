@@ -9,6 +9,7 @@ import { switchAspectRatio } from "./switchAspectRatio";
 import { switchChatOffset } from "./switchChatOffset";
 import { switchHideDesks } from "./switchHideDesks";
 import { restorePreanimGlow } from "./switchPreanimGlow";
+import { restorePreanimDisabled } from "./switchPreanimDisabled";
 import { resetThemeMaker } from "./themeMaker";
 import { showname_click } from "./showNameClick";
 import { applyMusicMute, applySfxMute, applyBlipMute } from "./audioMute";
@@ -28,6 +29,7 @@ const SETTINGS_KEYS = [
   "themeMakerConfig",
   "hideDesks",
   "panTilt",
+  "preanimDisabled",
   "preanimGlowEnabled",
   "preanimGlowColor",
   "preanimGlowIntensity",
@@ -154,6 +156,9 @@ export function resetSettings() {
     hidedesks.checked = false;
     switchHideDesks();
   }
+
+  // --- Preanimations ---
+  restorePreanimDisabled();
 
   // --- Preanim glow ---
   restorePreanimGlow();

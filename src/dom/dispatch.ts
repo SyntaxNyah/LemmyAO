@@ -75,6 +75,7 @@ import {
   changePreanimGlowIntensity,
   switchPreanimGlow,
 } from "./switchPreanimGlow";
+import { switchPreanimDisabled } from "./switchPreanimDisabled";
 import { openThemeMaker } from "./themeMaker";
 import { toggleEffect } from "./toggleEffect";
 import { toggleFavourite } from "./toggleFavourite";
@@ -137,6 +138,7 @@ const actions: Record<string, (e: Event) => void> = {
   switchChatOffset: () => switchChatOffset(),
   switchHideDesks: () => switchHideDesks(),
   switchPanTilt: () => switchPanTilt(),
+  switchPreanimDisabled: () => switchPreanimDisabled(),
   switchPreanimGlow: () => switchPreanimGlow(),
   changePreanimGlowColor: () => changePreanimGlowColor(),
   changePreanimGlowIntensity: () => changePreanimGlowIntensity(),

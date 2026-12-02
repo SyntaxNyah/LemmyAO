@@ -3,6 +3,7 @@ import * as aolib from "aolib-ts";
 import { enumByNumber } from "../utils/aoEnum";
 import { parsePairedCharID } from "../utils/pairCharID";
 import { getPairOrder } from "./pairOrder";
+import { isPreanimDisabled } from "./switchPreanimDisabled";
 
 const input = (id: string) =>
   document.getElementById(id) as HTMLInputElement;
@@ -18,7 +19,8 @@ export function onICEnter(event: KeyboardEvent) {
   const my_char = client.character;
   const my_emote = client.emote;
   const sendSfx = input("sendsfx").checked;
-  const sendPreanim = input("sendpreanim").checked;
+  // The persistent "disable preanimations" opt-out wins over the checkbox.
+  const sendPreanim = !isPreanimDisabled() && input("sendpreanim").checked;
 
   // char.ini modifier is numeric (0/1/5/6); the sendpreanim toggle only flips
   // between no_preanim and preanim, leaving zoom/objection variants alone.

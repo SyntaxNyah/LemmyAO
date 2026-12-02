@@ -15,6 +15,7 @@ import { initChatOffset } from "../dom/switchChatOffset";
 import { initPairOffsets } from "../dom/pairOffset";
 import { initPairOrder } from "../dom/pairOrder";
 import { restorePreanimGlow } from "../dom/switchPreanimGlow";
+import { restorePreanimDisabled } from "../dom/switchPreanimDisabled";
 import {
   isMusicMuted,
   isSfxMuted,
@@ -130,6 +131,9 @@ export function loadResources() {
 
   // Restore preanim glow settings (defaults: on, gold, 50%)
   restorePreanimGlow();
+
+  // Restore the persistent preanimation opt-out (defaults to off).
+  restorePreanimDisabled();
 
   // Restore chatbox offset (defaults to 0%) and enable mouse-wheel adjustment
   initChatOffset();
