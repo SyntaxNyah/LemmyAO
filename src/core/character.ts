@@ -1,6 +1,7 @@
 import { parseCharIni, Side, type CharIni } from "aolib-ts";
 import { state, type Emote } from "./state";
 import { draft } from "./commands";
+import { settings } from "./settings";
 
 // parseCharIni needs an [options] name and at least one emote.
 const STUB_INI = "[options]\nname = -\n[emote normal]\nanim = normal.png\n";
@@ -118,7 +119,8 @@ function useEmote(emote: Emote) {
     sfxDelay: emote.sfxDelay,
   };
   draft.sendSfx = emote.sfx.length > 1;
-  draft.sendPreanim = emote.preanim !== "-" && emote.preanim !== "";
+  // The persistent opt-out wins over the per-emote default.
+  draft.sendPreanim = !settings.disablePreanim && emote.preanim !== "-" && emote.preanim !== "";
 }
 
 /** Chooses where to speak from; "" means the character's own side. */

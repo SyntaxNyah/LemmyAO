@@ -114,7 +114,7 @@ export function sendIC(): boolean {
     side: draft.side,
     // Servers reject an empty sfx slot; "0" means none.
     sfx_name: (draft.sendSfx && emote.sfx) || "0",
-    emote_modifier: emoteModifier(emote, draft.sendPreanim),
+    emote_modifier: emoteModifier(emote, draft.sendPreanim && !settings.disablePreanim),
     char_id: state.self.charId,
     // The wire carries 40 ms ticks.
     sfx_delay: draft.sendSfx ? msToTicks(emote.sfxDelay) : 0,

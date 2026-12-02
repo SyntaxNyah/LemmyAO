@@ -36,6 +36,15 @@ watch(
   { immediate: true },
 );
 
+// Persistent opt-out: turning it on clears the per-message box and keeps it off.
+const disablePreanim = computed({
+  get: () => settings.disablePreanim,
+  set: (v: boolean) => {
+    setSetting("disablePreanim", v);
+    if (v) draft.sendPreanim = false;
+  },
+});
+
 const POSITIONS: [Side | "", string][] = [
   ["", "Default"],
   [Side.def, "Defense"],
@@ -211,7 +220,7 @@ const pickedName = computed(() => state.characters[state.self.charId]?.name ?? "
     <section class="group">
       <h3>Emote options</h3>
       <div class="options">
-        <label class="check"><input v-model="draft.sendPreanim" type="checkbox" /> Preanim</label>
+        <label class="check"><input v-model="draft.sendPreanim" type="checkbox" :disabled="settings.disablePreanim" /> Preanim</label>
         <label class="check"><input v-model="draft.sendSfx" type="checkbox" /> SFX</label>
         <label class="check"><input v-model="draft.flip" type="checkbox" /> Flip</label>
         <label class="check"><input v-model="draft.flash" type="checkbox" /> Flash</label>
@@ -219,6 +228,10 @@ const pickedName = computed(() => state.characters[state.self.charId]?.name ?? "
         <label class="check"><input v-model="draft.nonInterrupting" type="checkbox" /> Non-interrupting preanim</label>
         <label class="check"><input v-model="draft.loopSfx" type="checkbox" /> Looping SFX</label>
         <label v-if="features.has('effects')" class="check"><input v-model="draft.additive" type="checkbox" /> Additive</label>
+        <label class="check" title="Never send preanimations for your own messages">
+          <input v-model="disablePreanim" type="checkbox" />
+          Disable preanim
+        </label>
       </div>
     </section>
 
@@ -382,6 +395,15 @@ const pickedName = computed(() => state.characters[state.self.charId]?.name ?? "
   align-items: center;
   gap: 6px;
   cursor: pointer;
+}
+
+.options .check:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.options .check:has(input:disabled) input {
+  cursor: not-allowed;
 }
 
 .select {

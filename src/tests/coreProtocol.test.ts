@@ -345,6 +345,18 @@ describe("commands", () => {
     expect(outbound.at(-1)).toMatchObject({ emote_modifier: "zoom" });
   });
 
+  test("the preanim opt-out forces no_preanim at send", () => {
+    joinAs(0);
+    draft.sendPreanim = true;
+    setSetting("disablePreanim", true);
+    try {
+      sendIC();
+      expect(outbound.at(-1)).toMatchObject({ emote_modifier: "no_preanim" });
+    } finally {
+      setSetting("disablePreanim", false);
+    }
+  });
+
   test("sendIC refuses without a character or emote", () => {
     expect(sendIC()).toBe(false);
     joinAs(0);

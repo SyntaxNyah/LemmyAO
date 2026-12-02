@@ -3,6 +3,7 @@ import { parseCharIni, Side } from "aolib-ts";
 import { emotesFromIni, selectEmote, setPosition } from "../core/character";
 import { draft } from "../core/commands";
 import { state } from "../core/state";
+import { setSetting } from "../core/settings";
 
 const INI = `[Options]
 name = Phoenix
@@ -37,6 +38,7 @@ describe("selectEmote and setPosition", () => {
   beforeEach(() => {
     state.self.character = { name: "Phoenix", showname: "Phoenix", side: Side.def, emotes: emotesFromIni(parseCharIni(INI)) };
     state.self.position = "";
+    setSetting("disablePreanim", false);
   });
 
   test("selecting an emote fills the draft and its sfx/preanim defaults", () => {
@@ -52,6 +54,16 @@ describe("selectEmote and setPosition", () => {
     selectEmote(0);
     selectEmote(99);
     expect(state.self.emoteIndex).toBe(0);
+  });
+
+  test("the preanim opt-out keeps a preanim emote's box off", () => {
+    setSetting("disablePreanim", true);
+    try {
+      selectEmote(1);
+      expect(draft.sendPreanim).toBe(false);
+    } finally {
+      setSetting("disablePreanim", false);
+    }
   });
 
   test("the default position is the character's own side", () => {

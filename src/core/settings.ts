@@ -85,6 +85,8 @@ const schema = {
   /** Show the position thumbnails under the Background tab; toggled from that panel. */
   showBackgroundPositions: field("showBackgroundPositions", flagText, true),
   chatOffset: field("chatOffset", range(0, 100), 0),
+  /** Never send preanimations for our own messages; off by default. */
+  disablePreanim: field("preanimDisabled", flagText, false),
   preanimGlow: field("preanimGlowEnabled", flagText, true),
   preanimGlowColor: field("preanimGlowColor", text, "#ffcf4d"),
   preanimGlowIntensity: field("preanimGlowIntensity", range(0, 100), 50),

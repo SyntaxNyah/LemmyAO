@@ -26,6 +26,13 @@ describe("settings", () => {
     expect(settings.callwords).toEqual([]);
     expect(settings.showPenaltyBars).toBe(false);
     expect(settings.showBackgroundPositions).toBe(true);
+    expect(settings.disablePreanim).toBe(false);
+  });
+
+  test("the preanim opt-out reads the classic UI's key", () => {
+    localStorage.setItem("preanimDisabled", "true");
+    reloadSettings();
+    expect(settings.disablePreanim).toBe(true);
   });
 
   test("penalty bars are opt-in", () => {
