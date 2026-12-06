@@ -361,6 +361,7 @@ describe("spine costumes", () => {
     await b.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length >= 1);
     await b.click('[data-live2d-costume="stand"]');
     await b.waitForSelector('[data-live2d-body="talk"]', { timeout: 45000 });
+    await b.click('[data-live2d-body="dance"]');
     await say(b, "persona first");
     expect(wires(b).some((line) => line.startsWith("C: MS#") && line.includes("sc:"))).toBe(true);
 
@@ -380,13 +381,13 @@ describe("spine costumes", () => {
     });
     await say(a, "paired hello");
     await a.waitForSelector("#client_def_pair_char > canvas.client_char_spine", { timeout: 45000 });
-    // The pair idles on the looping wait clip and keeps advancing.
+    // The pair keeps its owner's chosen body looped (never substituted).
     await a.evaluate(() => {
       (window as unknown as { __spineProbe?: boolean }).__spineProbe = true;
     });
     await a.waitForFunction(() => {
       const canvas = document.querySelector("#client_def_pair_char > canvas.client_char_spine") as HTMLElement | null;
-      return canvas?.dataset.spineAnim === "wait";
+      return canvas?.dataset.spineAnim === "dance";
     });
     const pairTime = Number(
       await a.$eval("#client_def_pair_char > canvas.client_char_spine", (canvas) => (canvas as HTMLElement).dataset.spineTime),

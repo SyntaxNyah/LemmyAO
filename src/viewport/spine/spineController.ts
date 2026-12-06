@@ -1,4 +1,4 @@
-import {
+﻿import {
   applyDefaultSkin,
   createSpineScene,
   fitSpine,
@@ -141,7 +141,7 @@ export class SpineController {
   /**
    * The chatbox's top edge, in canvas pixels: the visible bottom of the stage.
    * Persona zoom pivots on this line instead of the canvas bottom, which sits
-   * behind the textbox — otherwise the first stretch of zoom happens where
+   * behind the textbox â€” otherwise the first stretch of zoom happens where
    * nobody can see it. Returns undefined (feet-pivot fallback) when the box
    * isn't rendered or has no layout.
    */
@@ -206,21 +206,20 @@ export class SpineController {
     charName: string,
     persona: WirePersona,
     playPreanim: boolean,
-    options: { idle?: boolean } = {},
+    options: { pair?: boolean } = {},
   ): Promise<SpineInfo | null> {
     this.host = host;
     const modelFile = `shinycolors:${persona.path}`;
     const asset = await this.loadModel(charName, modelFile);
     if (!asset) return null;
-    // A pair character is background scenery: it idles on the looping wait
-    // clip instead of performing the partner's one-shot body.
-    const body = options.idle
-      ? resolveAnimation(asset.animations, "wait")
-      : findAnimation(asset.animations, persona.body) ??
-        findAnimation(asset.animations, "wait") ??
-        resolveAnimation(asset.animations, "wait");
+    const body =
+      findAnimation(asset.animations, persona.body) ??
+      findAnimation(asset.animations, "wait") ??
+      resolveAnimation(asset.animations, "wait");
     if (!body) return null;
-    const overlays = options.idle
+    // A pair character keeps its owner's chosen body (looped by the playback
+    // rules) but never layers face/lip overlays â€” it isn't the one speaking.
+    const overlays = options.pair
       ? []
       : persona.overlays
         .map((name) => findAnimation(asset.animations, name))
@@ -320,18 +319,16 @@ export class SpineController {
         // plays (per the sender's Preanim box) and the clip then keeps looping
         // from that point instead of snapping back to wait. Only the loop
         // restarts skip the intro; an unticked Preanim box skips it up front.
-        // Clips without a loop_start (skill gestures) play once and hold
-        // their last frame — they are meant to be seen briefly.
+        // Clips without an event loop whole instead of holding a frame.
         const loopStart = asset.loopStarts.get(body);
         const track = state.setAnimation(0, body, false);
-        this.personaLoop = null;
-        if (loopStart !== undefined) {
-          this.personaLoop = { asset, animation: body };
-          if (!info.playPreanim && track) (track as { trackTime?: number }).trackTime = loopStart;
-        } else if (idle && idle !== body) {
-          // A one-shot clip with no loop point settles into the idle loop
-          // instead of holding its last frame — no Preanim tick required.
-          state.addAnimation(0, idle, true, 0);
+        // Arm the loop even when the static parse missed the event: the first
+        // play teaches it (the state listener records loop_start) and the
+        // completion handler restarts from it. Without an event the clip loops
+        // whole instead of settling on a last frame.
+        this.personaLoop = { asset, animation: body };
+        if (loopStart !== undefined && !info.playPreanim && track) {
+          (track as { trackTime?: number }).trackTime = loopStart;
         }
       }
     } else {
@@ -482,7 +479,8 @@ export class SpineController {
     if (!loop || loop.asset !== asset || loop.animation !== track?.animation?.name) return;
     const loopStart = asset.loopStarts.get(loop.animation);
     if (loopStart === undefined) {
-      // The clip had no loop point: the queued idle takes over.
+      // No authored loop point: loop the whole clip so it never holds a frame.
+      asset.spine.state.setAnimation(0, loop.animation, true);
       this.personaLoop = null;
       return;
     }
