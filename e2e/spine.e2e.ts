@@ -205,8 +205,19 @@ describe("spine costumes", () => {
     );
     await page.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length === 2);
     expect(await page.$eval("[data-live2d-idol]", (el) => (el as HTMLSelectElement).value)).toBe("26");
+    // Scroll down to the costume list, then picking one returns to the preview.
+    await page.$eval(".live2d", (el) => el.scrollTo({ top: el.scrollHeight }));
+    await page.$eval(".live2d", (el) => {
+      const outer = el.closest(".panel") as HTMLElement | null;
+      if (outer) outer.scrollTop = el.scrollHeight;
+    });
     await page.click('[data-live2d-costume="stand"]');
     await page.waitForSelector('[data-live2d-body="talk"]');
+    await page.waitForFunction(() => {
+      const inner = document.querySelector(".live2d") as HTMLElement | null;
+      const outer = inner?.closest(".panel") as HTMLElement | null;
+      return (inner?.scrollTop ?? 0) < 40 && (outer?.scrollTop ?? 0) < 40;
+    });
     // One body animation, plus a lip_ overlay that merges with it.
     await page.click('[data-live2d-body="talk"]');
     const overlay = await page.$('[data-live2d-overlay="lip_wait"]');

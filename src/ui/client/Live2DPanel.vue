@@ -147,6 +147,9 @@ async function showPersona(selection: SpinePersona) {
   const current = ++generation;
   busy.value = true;
   error.value = false;
+  // Jump back to the preview immediately: the costume list can be long and the
+  // skeleton load takes a moment, so don't make the user wait for it to end.
+  scrollToPreview();
   await nextTick();
   try {
     const { SpinePreview: Preview } = await import("../../spine/preview");
@@ -169,10 +172,11 @@ async function showPersona(selection: SpinePersona) {
     persona.value = normalized;
     if (character.value) savePersona(character.value.name, normalized);
     status.value = "";
-    // Preview first: after picking a costume, jump back to the top so the
-    // preview and animation buttons are in view.
+    // Preview first: after picking a costume, scroll back to the top so the
+    // preview and animation buttons are in view (both possibly-scrolling
+    // containers are reset; which one scrolls depends on the panel layout).
     await nextTick();
-    panelEl.value?.scrollTo({ top: 0 });
+    scrollToPreview();
   } catch (failure) {
     if (current !== generation) return;
     animations.value = [];
@@ -218,6 +222,13 @@ function clearPersona() {
   if (character.value) savePersona(character.value.name, null);
   status.value = "Back to sprite emotes for this character.";
   error.value = false;
+}
+
+/** Scrolls the tab's scrollable container(s) back to the preview. */
+function scrollToPreview() {
+  panelEl.value?.scrollTo({ top: 0 });
+  // Depending on the layout, the App panel wrapper may be the scroller.
+  panelEl.value?.closest<HTMLElement>(".panel")?.scrollTo({ top: 0 });
 }
 
 watch(canvas, (element) => {
