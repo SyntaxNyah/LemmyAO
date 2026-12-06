@@ -33,9 +33,8 @@ export function setupSpineCharacterSlot(side: Side, modelSpine: SpineInfo | null
   }
   getSpineController().then(async (controller) => {
     if (!controller) return;
-    // The Position pad offsets arrive per message. The canvas is decoupled
-    // from the moved slot, so the offset becomes a render pan instead of a
-    // canvas move (which would slice the rig at the canvas edge).
+    // The Position pad offset arrives per message. The canvas always stays
+    // glued to its slot; the offset is a render pan on the spine instead.
     controller.setOffset(viewportState.chatmsg?.offset);
     const { container, img } = charLayer(side);
     // Blank the sprite so it doesn't show behind the skeleton.

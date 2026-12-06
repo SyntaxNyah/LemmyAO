@@ -254,7 +254,9 @@ describe("spine costumes", () => {
     await page.type("#offset-y", "15");
     await page.keyboard.press("Tab");
     await say(page, "wawa");
-    await page.waitForFunction(() => (document.getElementById("client_def_char") as HTMLElement).style.top === "15%");
+    // A spine message must NOT move the slot: the offset becomes a render pan,
+    // so the canvas (inside the slot) never slides its edge into the rig.
+    await page.waitForFunction(() => (document.getElementById("client_def_char") as HTMLElement).style.top === "0%");
     const offsetCover = await page.evaluate(() => {
       const canvas = document.querySelector("canvas.client_char_spine");
       const win = document.getElementById("client_gamewindow");
@@ -299,5 +301,13 @@ describe("spine costumes", () => {
     await settle(1400); // past the clip's end
     expect(await page.$eval("[data-live2d-current]", (el) => el.textContent)).toContain("skill1");
     expect(await page.$(".live2d canvas")).not.toBeNull();
+
+    // Sprites keep the classic Position behavior: their slot itself moves.
+    await page.click("[data-live2d-clear]");
+    await page.waitForFunction(() =>
+      document.querySelector("[data-live2d-current]")?.textContent?.toLowerCase().includes("no costume picked"),
+    );
+    await say(page, "sprites move");
+    await page.waitForFunction(() => (document.getElementById("client_def_char") as HTMLElement).style.top === "15%");
   }, 90000);
 });

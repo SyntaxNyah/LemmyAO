@@ -161,7 +161,7 @@
 }
 
 .client_char > canvas.client_char_3d,
-canvas.client_char_spine {
+.client_char > canvas.client_char_spine {
   position: absolute;
   height: 100%;
   width: 100%;

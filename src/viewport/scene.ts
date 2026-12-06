@@ -230,11 +230,16 @@ export const setScene = (chatmsg: ChatMsg) => {
           ? 400
           : 0;
     pairLayers.style.left = `${baseLeft + (chatmsg.paired_offset?.x ?? 0)}%`;
-    charLayers.style.left = `${baseLeft + (chatmsg.offset?.x ?? 0)}%`;
-
-    // Vertical offsets.
     pairLayers.style.top = `${chatmsg.paired_offset?.y ?? 0}%`;
-    charLayers.style.top = `${chatmsg.offset?.y ?? 0}%`;
+    // A spine character pans its render instead: the canvas is glued to the
+    // slot, so moving the slot would slide the canvas edge into the rig.
+    if (chatmsg.modelSpine) {
+      charLayers.style.left = `${baseLeft}%`;
+      charLayers.style.top = "0%";
+    } else {
+      charLayers.style.left = `${baseLeft + (chatmsg.offset?.x ?? 0)}%`;
+      charLayers.style.top = `${chatmsg.offset?.y ?? 0}%`;
+    }
 
     // Pair order: 0 = speaker in front (default), 1 = speaker behind. The pair
     // layer precedes the char layer in the DOM, so the speaker stacks on top by
