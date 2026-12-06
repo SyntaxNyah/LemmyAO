@@ -15,7 +15,6 @@ import {
 } from "../../spine/animations";
 import { resolveShinyCostume } from "../../spine/shinycolors";
 import { ZOOM_DEFAULT, type WirePersona } from "../../spine/persona";
-import { canvasEscapeOffset } from "./canvasOffset";
 import type { SpineInfo } from "./types";
 
 /** Talking layers on a high track so a persona's animation mix can't collide. */
@@ -44,8 +43,6 @@ export class SpineController {
   private talkSuppressed = false;
   /** Persona zoom factor (1 = 100%); every client renders the same zoom. */
   private zoom = 1;
-  /** The `.client_char` slot the canvas currently lives in. */
-  private slot: HTMLElement | null = null;
   private host = "";
 
   constructor() {
@@ -63,7 +60,6 @@ export class SpineController {
   }
 
   private resizeCanvas(): void {
-    this.syncSlotOffset();
     this.scene.resize(this.canvas.clientWidth, this.canvas.clientHeight);
     if (this.active) {
       fitSpine(
@@ -178,28 +174,7 @@ export class SpineController {
       container.appendChild(this.canvas);
     }
     this.canvas.style.display = "";
-    this.slot = container;
-    this.syncSlotOffset();
     this.resizeCanvas();
-  }
-
-  /**
-   * Re-reads the slot's Position offset and keeps the canvas over the whole
-   * game window. `scene.ts` applies the offset after the slot is set up, so
-   * it calls {@link resyncSlot} once the styles have been written.
-   */
-  resyncSlot(): void {
-    if (!this.slot || !this.canvas.parentElement) return;
-    this.syncSlotOffset();
-    this.resizeCanvas();
-  }
-
-  /** Cancels the slot's inline `left`/`top` offset on the canvas itself. */
-  private syncSlotOffset(): void {
-    if (!this.slot) return;
-    const escape = canvasEscapeOffset(this.slot.style.left, this.slot.style.top);
-    this.canvas.style.left = escape.left;
-    this.canvas.style.top = escape.top;
   }
 
   /** Makes the message's skeleton the one on stage and frames it. */

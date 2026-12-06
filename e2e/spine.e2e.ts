@@ -238,19 +238,6 @@ describe("spine costumes", () => {
         line.startsWith("C: MS#") && line.includes("sc:spine/idols/stand/1040260010/:talk+lip_wait*150"),
     );
     expect(wire).toBeDefined();
-    // The canvas must cover the whole game window: Position offsets move the
-    // slot, and the canvas escapes them so its edge can never slice the rig.
-    const coverage = await page.evaluate(() => {
-      const canvas = document.querySelector("#client_def_char > canvas.client_char_spine");
-      const win = document.getElementById("client_gamewindow");
-      if (!canvas || !win) return null;
-      const c = canvas.getBoundingClientRect();
-      const w = win.getBoundingClientRect();
-      return { dx: Math.abs(c.left - w.left), dy: Math.abs(c.top - w.top) };
-    });
-    expect(coverage).not.toBeNull();
-    expect(coverage!.dx).toBeLessThan(2);
-    expect(coverage!.dy).toBeLessThan(2);
 
     // "Use sprites" must not brick the tab: the same panel keeps working.
     await page.click("[data-live2d-clear]");

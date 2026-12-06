@@ -130,10 +130,7 @@ frames the rig at the same zoom: zooming grows the costume about its feet
 line, so the top of the slot (hats, ears) crops rather than the character
 shrinking or floating. In the courtroom the zoom pivot is the **chatbox's top
 edge** — the visible bottom of the stage — so the first stretch of zoom isn't
-wasted behind the textbox. The canvas also cancels the IC-options **Position**
-offset on itself: the slot is moved with `left`/`top` percentages, and without
-the escape the canvas edge would slice the character once he grew past it.
-Older Live2D clients read the `*` suffix as part
+wasted behind the textbox. Older Live2D clients read the `*` suffix as part
 of the animation name, find no match and fall back to `wait` — nothing
 breaks. Clients without support only see the sprite name and show the
 missing sprite ("missingno"). The buttons in the tab update the preview
