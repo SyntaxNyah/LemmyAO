@@ -139,7 +139,8 @@ sprite. Older Live2D clients read the `*` suffix as part
 of the animation name, find no match and fall back to `wait` — nothing
 breaks. Clients without support only see the sprite name and show the
 missing sprite ("missingno"). The buttons in the tab update the preview
-immediately, and **Use sprites** clears the choice.
+immediately, and the **Exit Live2D** button at the top of the tab clears the
+choice and puts the character back on normal sprites.
 
 ## ShinyColors costume viewer
 

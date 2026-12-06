@@ -295,12 +295,17 @@ onBeforeUnmount(() => {
       Pick a character first — then choose her Live2D costume and animation here.
     </p>
     <template v-else>
-      <p class="muted" data-live2d-current>
-        <template v-if="persona">
-          <strong>{{ persona.label }}</strong> · {{ persona.body }}<template v-if="persona.overlays.length"> + {{ persona.overlays.join(", ") }}</template>
-        </template>
-        <template v-else>No costume picked yet — choose one below.</template>
-      </p>
+      <div class="persona-head">
+        <p class="muted" data-live2d-current>
+          <template v-if="persona">
+            <strong>{{ persona.label }}</strong> · {{ persona.body }}<template v-if="persona.overlays.length"> + {{ persona.overlays.join(", ") }}</template>
+          </template>
+          <template v-else>No costume picked yet — choose one below.</template>
+        </p>
+        <button v-if="persona" class="btn btn-exit" data-live2d-clear @click="clearPersona">
+          Exit Live2D (use sprites)
+        </button>
+      </div>
       <p v-if="status" :class="error ? 'danger-text' : 'muted'" role="status" data-live2d-status>{{ status }}</p>
       <canvas ref="canvas" class="preview" aria-label="Live2D preview"></canvas>
       <section v-if="persona" class="group">
@@ -390,7 +395,6 @@ onBeforeUnmount(() => {
             <option value="">Choose an idol…</option>
             <option v-for="idol in idols" :key="idol.idolId" :value="idol.idolId">{{ idolLabel(idol) }}</option>
           </select>
-          <button class="btn" :disabled="!persona" data-live2d-clear @click="clearPersona">Use sprites</button>
         </div>
         <div v-if="costumes.length" class="costumes">
           <div v-for="entry in costumes" :key="entry.enzaId + entry.dressName" class="dress">
@@ -432,6 +436,22 @@ onBeforeUnmount(() => {
 .empty {
   margin: 16px 0;
   text-align: center;
+}
+
+.persona-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.persona-head p {
+  margin: 0;
+}
+
+.btn-exit {
+  flex: none;
 }
 
 .inline {
