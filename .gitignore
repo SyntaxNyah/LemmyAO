@@ -5,6 +5,10 @@ coverage/
 # Local-only assets for testing against the dev server (e.g. 3D characters)
 dev-assets/
 
+# Run artifacts (curl redirects on Windows create a literal NUL file)
+NUL
+*.log
+
 # Editors
 .idea/
 .claude/
