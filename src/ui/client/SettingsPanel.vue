@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import { getFavouriteCharacters, settings, setSetting, resetSettings, type SettingKey } from "../../core/settings";
 import { exportLog } from "../../dom/exportLog";
 import { modcall_test } from "../../dom/modCallTest";
@@ -21,6 +21,16 @@ import { layoutFileText } from "./layoutFile";
 import { state } from "../../core/state";
 import queryParser from "../../utils/queryParser";
 import LinkifiedText from "../components/LinkifiedText.vue";
+import { clearSpineCache } from "../../spine/caching";
+import {
+  dressLabel,
+  fetchDresslist,
+  spineDataUrls,
+  type DressAsset,
+  type DressEntry,
+} from "../../spine/shinycolors";
+import type { SpineAnimation } from "../../spine/animations";
+import type { SpinePreview } from "../../spine/preview";
 
 // Bound, not a literal src: the template compiler would turn a literal into an import.
 const logo = "logo-new.png";
@@ -36,6 +46,7 @@ const SECTIONS: Record<string, string> = {
     "appearance theme modern classic accent colour color font dialogue chatbox courtroom 16:9 widescreen aspect inset offset pan tilt desks penalty bar hp health judge",
   chat: "chat callwords mention modcall sound",
   layout: "layout tabs tab order arrange move split edit mode resize size panels export import share json file favourite favorite favourites favorites character characters star",
+  spine: "spine live2d idolmaster shinycolors costume costumes viewer preview dress animations chibi stand",
   log: "log chat log download export transcript txt html",
   server: "server name address software version players description list leave disconnect exit",
   advanced: "advanced reset defaults",
@@ -154,6 +165,107 @@ const voiceStatus = computed(() => {
 const checkbox = (key: SettingKey) => ({
   checked: settings[key] as boolean,
   onChange: (e: Event) => setSetting(key, (e.target as HTMLInputElement).checked as never),
+});
+
+// --- Spine viewer (ShinyColors costumes) -----------------------------------
+// Everything heavy here (PIXI + pixi-spine + the costume files) only loads
+// when a costume is actually picked; the dress list itself is cached too.
+const spineIdolId = ref("");
+const spineBusy = ref(false);
+const spineStatus = ref("");
+const spineError = ref(false);
+const spineCostumes = ref<DressEntry[]>([]);
+const spineSelected = ref("");
+const spineAnimations = ref<SpineAnimation[]>([]);
+const spineChecked = ref<string[]>([]);
+const spineCanvas = ref<HTMLCanvasElement>();
+let spinePreview: SpinePreview | null = null;
+/** Guards against an old costume finishing after a newer pick. */
+let spineGeneration = 0;
+
+const spineStatusClass = computed(() => (spineError.value ? "danger-text" : "muted"));
+
+async function loadSpineDresslist() {
+  const idol = spineIdolId.value.trim();
+  if (!idol) {
+    spineStatus.value = "Enter a ShinyColors idol ID first, e.g. 26.";
+    spineError.value = true;
+    return;
+  }
+  spineBusy.value = true;
+  spineStatus.value = "Loading the dress list…";
+  spineError.value = false;
+  try {
+    const entries = await fetchDresslist(idol);
+    spineCostumes.value = entries;
+    spineStatus.value = entries.length
+      ? `${entries.length} costumes. Pick one to preview it.`
+      : "That idol ID has no costumes.";
+  } catch (error) {
+    spineCostumes.value = [];
+    spineStatus.value = error instanceof Error ? error.message : "Could not load the dress list.";
+    spineError.value = true;
+  } finally {
+    spineBusy.value = false;
+  }
+}
+
+async function selectSpineCostume(asset: DressAsset) {
+  const generation = ++spineGeneration;
+  spineSelected.value = asset.path;
+  spineBusy.value = true;
+  spineStatus.value = "Loading the costume… (the first time it downloads the files)";
+  spineError.value = false;
+  await nextTick();
+  try {
+    const { SpinePreview: Preview } = await import("../../spine/preview");
+    if (!spineCanvas.value) throw new Error("The preview canvas is missing.");
+    spinePreview ??= new Preview();
+    const result = await spinePreview.show(spineCanvas.value, spineDataUrls(asset.path));
+    if (generation !== spineGeneration) return;
+    spineAnimations.value = result.animations;
+    spineChecked.value = result.checked;
+    spineStatus.value = `Spine ${result.version || "skeleton"} · ${result.animations.length} animations. Files cached locally.`;
+  } catch (error) {
+    if (generation !== spineGeneration) return;
+    spineAnimations.value = [];
+    spineChecked.value = [];
+    spineStatus.value = error instanceof Error ? error.message : "Could not load that costume.";
+    spineError.value = true;
+  } finally {
+    if (generation === spineGeneration) spineBusy.value = false;
+  }
+}
+
+function toggleSpineAnimation(name: string, on: boolean) {
+  spinePreview?.toggle(name, on);
+  spineChecked.value = on
+    ? [...new Set([...spineChecked.value, name])]
+    : spineChecked.value.filter((checked) => checked !== name);
+}
+
+async function clearSpineFiles() {
+  spineGeneration++;
+  spinePreview?.destroy();
+  spinePreview = null;
+  spineAnimations.value = [];
+  spineChecked.value = [];
+  spineSelected.value = "";
+  await clearSpineCache();
+  spineStatus.value = "Spine cache cleared. The next costume starts from a fresh download.";
+  spineError.value = false;
+}
+
+const resizeSpinePreview = () => {
+  const canvas = spineCanvas.value;
+  if (canvas) spinePreview?.resize(canvas.clientWidth, canvas.clientHeight);
+};
+window.addEventListener("resize", resizeSpinePreview);
+onBeforeUnmount(() => {
+  spineGeneration++;
+  spinePreview?.destroy();
+  spinePreview = null;
+  window.removeEventListener("resize", resizeSpinePreview);
 });
 </script>
 
@@ -354,6 +466,58 @@ const checkbox = (key: SettingKey) => ({
         <button class="btn" type="submit" :disabled="!newCallword.trim()">Add callword</button>
       </form>
       <div><button class="btn" @click="modcall_test">Test mod call sound</button></div>
+    </section>
+
+    <section v-show="visible('spine')" class="section">
+      <h3>Spine viewer</h3>
+      <p class="muted">
+        Preview ShinyColors costume spines (data.json + data.atlas + data.png from the ShinyColors
+        database). The files are cached locally after the first load, so the host is only asked
+        once per costume. Nothing here loads until you pick a costume.
+      </p>
+      <div class="inline">
+        <input
+          v-model="spineIdolId"
+          class="input"
+          inputmode="numeric"
+          placeholder="Idol ID, e.g. 26"
+          aria-label="ShinyColors idol ID"
+          data-spine-idol
+        />
+        <button class="btn" :disabled="spineBusy" data-spine-load @click="loadSpineDresslist">Load</button>
+        <button class="btn" :disabled="spineBusy" data-spine-clear @click="clearSpineFiles">Clear cache</button>
+      </div>
+      <p v-if="spineStatus" :class="spineStatusClass" role="status" data-spine-status>{{ spineStatus }}</p>
+      <div v-if="spineCostumes.length" class="spine-costumes">
+        <div v-for="entry in spineCostumes" :key="entry.enzaId + entry.dressName" class="spine-dress">
+          <span class="field-label">{{ entry.dressName }}</span>
+          <div class="buttons">
+            <button
+              v-for="asset in entry.assets"
+              :key="asset.path"
+              class="btn"
+              :class="{ 'btn-primary': spineSelected === asset.path }"
+              :data-spine-costume="asset.type"
+              @click="selectSpineCostume(asset)"
+            >
+              {{ dressLabel(asset.type) }}
+            </button>
+          </div>
+        </div>
+      </div>
+      <div v-if="spineSelected" class="spine-preview" data-spine-preview>
+        <canvas ref="spineCanvas" class="spine-canvas" aria-label="Spine costume preview"></canvas>
+        <div v-if="spineAnimations.length" class="checks" data-spine-animations>
+          <label v-for="animation in spineAnimations" :key="animation.name" class="check">
+            <input
+              type="checkbox"
+              :checked="spineChecked.includes(animation.name)"
+              @change="toggleSpineAnimation(animation.name, ($event.target as HTMLInputElement).checked)"
+            />
+            {{ animation.name }}
+          </label>
+        </div>
+      </div>
     </section>
 
     <section v-show="visible('server')" class="section">
@@ -592,6 +756,36 @@ h3 {
 
 .word-list li + li {
   border-top: 1px solid var(--border);
+}
+
+.spine-costumes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 40vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.spine-dress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.spine-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.spine-canvas {
+  display: block;
+  width: 100%;
+  height: 320px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: radial-gradient(circle at 50% 35%, #1b2030, #0d1016 70%);
 }
 
 .danger-text {

@@ -56,8 +56,9 @@ const TYPES: Record<string, string> = {
   ".opus": "audio/wav",
   ".ini": "text/plain",
   ".json": "application/json",
+  ".atlas": "text/plain; charset=utf-8",
 };
-const ASSET_PATH = /^\/((characters|sounds|misc|background|themes|evidence)\/|evidence\.json$)/;
+const ASSET_PATH = /^\/((characters|sounds|misc|background|themes|evidence|shinycolors)\/|evidence\.json$)/;
 
 export interface Server {
   url: string;
@@ -82,7 +83,11 @@ export async function startServer(): Promise<Server> {
   return { url: out.match(/demo server on (\S+)/)![1], stop: () => proc.kill() };
 }
 
-export const launch = () => puppeteer.launch({ headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
+export const launch = (extraArgs: string[] = []) =>
+  puppeteer.launch({
+    headless: true,
+    args: ["--autoplay-policy=no-user-gesture-required", ...extraArgs],
+  });
 
 export interface Recording {
   /** [time, what]: "shout block|none", "sprite <file>", "text <length>". */
@@ -100,7 +105,7 @@ export interface PageOptions {
   viewport?: Viewport;
   /** localStorage entries set before the page first loads. */
   storage?: Record<string, string>;
-  /** Fixed responses by exact URL (strings as-is, anything else as JSON), e.g. for the master server list. */
+  /** Fixed responses by exact URL (strings as-is, Buffers binary, anything else as JSON), e.g. for the master server list. */
   stubs?: Record<string, unknown>;
 }
 
@@ -123,6 +128,14 @@ export async function openPage(browser: Browser, server: Server, options: PageOp
   page.on("request", async (req) => {
     const stub = options.stubs?.[req.url()];
     if (stub !== undefined) {
+      if (stub instanceof Uint8Array) {
+        return req.respond({
+          status: 200,
+          contentType: "application/octet-stream",
+          headers: { "access-control-allow-origin": "*" },
+          body: Buffer.from(stub),
+        });
+      }
       const text = typeof stub === "string";
       return req.respond({
         status: 200,

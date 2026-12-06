@@ -11,6 +11,8 @@ import { VitePWA } from "vite-plugin-pwa";
 // `/@local/<abspath>` serves a file off disk (a `localasset` folder).
 // `dev-assets/` is a gitignored local mirror for testing characters/backgrounds
 // without a remote AO host.
+// `/shinycolors/<path>` proxies `cf-static.shinycolors.moe/<path>`: that host
+// has no CORS headers, and the Settings spine viewer needs same-origin reads.
 function devAssets(): Plugin {
   const sendFile = (res: import("node:http").ServerResponse, file: string) => {
     res.setHeader("Content-Length", statSync(file).size);
@@ -23,6 +25,24 @@ function devAssets(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         const url = new URL(req.url ?? "/", "http://localhost");
         const path = decodeURIComponent(url.pathname);
+
+        if (path.startsWith("/shinycolors/")) {
+          const upstreamPath = path.slice("/shinycolors".length);
+          if (upstreamPath.includes("..")) {
+            res.statusCode = 400;
+            return res.end("bad path");
+          }
+          try {
+            const upstream = await fetch(`https://cf-static.shinycolors.moe${upstreamPath}`);
+            res.statusCode = upstream.status;
+            res.setHeader("Content-Type", upstream.headers.get("content-type") ?? "application/octet-stream");
+            res.setHeader("Cache-Control", upstream.ok ? "public, max-age=31536000, immutable" : "no-store");
+            return res.end(Buffer.from(await upstream.arrayBuffer()));
+          } catch {
+            res.statusCode = 502;
+            return res.end("upstream unavailable");
+          }
+        }
 
         if (path === "/@list") {
           const dir = url.searchParams.get("dir");

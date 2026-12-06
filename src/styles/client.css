@@ -160,7 +160,8 @@
   transform: translate(-50%, -50%);
 }
 
-.client_char > canvas.client_char_3d {
+.client_char > canvas.client_char_3d,
+.client_char > canvas.client_char_spine {
   position: absolute;
   height: 100%;
   width: 100%;

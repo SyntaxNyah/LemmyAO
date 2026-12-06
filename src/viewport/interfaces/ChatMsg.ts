@@ -1,6 +1,7 @@
 import type * as aolib from "aolib-ts";
 import { PreloadedAssets } from "./PreloadedAssets";
 import type { Model3dInfo } from "../mmd/types";
+import type { SpineInfo } from "../spine/types";
 
 /**
  * The viewport's in-character message state. Composed as the incoming
@@ -31,6 +32,8 @@ export type ChatMsg = aolib.packets.MSToClient & {
   preloadedAssets?: PreloadedAssets;
   /** Resolved 3D render data when the speaking character is an MMD model. */
   model3d?: Model3dInfo | null;
+  /** Resolved render data when the speaking character is a spine model. */
+  modelSpine?: SpineInfo | null;
   startpreanim?: boolean;
   startspeaking?: boolean;
   preanimdelay?: number;

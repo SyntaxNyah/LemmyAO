@@ -13,7 +13,9 @@ import { buildTimeline, type TimelineEvent } from "./timeline";
 import type { MessageSounds } from "./player";
 import { getMmdController } from "./mmd";
 import type { Model3dInfo } from "./mmd/types";
-import { characterInfo, type CharacterInfo } from "../core/character";
+import { getSpineController } from "./spine";
+import type { SpineInfo } from "./spine/types";
+import { characterInfo, modelFormat, type CharacterInfo } from "../core/character";
 
 const SOUND_SENTINELS = new Set(["", "0", "1"]);
 
@@ -134,7 +136,7 @@ const prepare3dModel = async (
   chatmsg: ChatMsg,
   hasPreanim: boolean,
 ): Promise<Model3dInfo | null> => {
-  if (!char.model) return null;
+  if (modelFormat(char.model) !== "mmd") return null;
 
   const controller = await getMmdController();
   if (!controller) return null;
@@ -162,6 +164,35 @@ const prepare3dModel = async (
     camera,
     hasPreanim,
   );
+};
+
+/**
+ * Detects whether the speaking character is a spine model (char.ini
+ * `model = *.json`) and, if so, loads its skeleton and measures the
+ * preanim from the animation's authored duration. Returns null for every
+ * other character (leaving the 2D path untouched).
+ */
+const prepareSpineModel = async (
+  char: CharacterInfo,
+  chatmsg: ChatMsg,
+  hasPreanim: boolean,
+): Promise<SpineInfo | null> => {
+  if (modelFormat(char.model) !== "spine") return null;
+
+  const controller = await getSpineController();
+  if (!controller) return null;
+
+  // The wire only carries the emote's anim; preanim comes from its char.ini block.
+  const emoteDef = char.ini.emotes?.find(
+    (e: { anim?: string }) => (e.anim ?? "").toLowerCase() === chatmsg.sprite,
+  );
+  const preanim = emoteDef?.preanim
+    ? String(emoteDef.preanim).toLowerCase()
+    : hasPreanim
+      ? chatmsg.preanim
+      : null;
+
+  return controller.preload(AO_HOST, chatmsg.name, char.model, chatmsg.sprite, preanim, hasPreanim);
 };
 
 /**
@@ -198,6 +229,14 @@ export const prepareMessage = async (
   if (chatmsg.model3d) {
     chatmsg.preanimdelay = chatmsg.model3d.preanimDurationMs;
     chatmsg.startspeaking = chatmsg.model3d.preanimDurationMs <= 0;
+  }
+
+  // Spine character detection + skeleton preload (char.ini `model = *.json`).
+  // Its preanim length comes from the animation's authored duration.
+  chatmsg.modelSpine = await prepareSpineModel(char, chatmsg, hasPreanim);
+  if (chatmsg.modelSpine) {
+    chatmsg.preanimdelay = chatmsg.modelSpine.preanimDurationMs;
+    chatmsg.startspeaking = chatmsg.modelSpine.preanimDurationMs <= 0;
   }
 
   // `~~prefix` centers the chat text; strip the marker from content.

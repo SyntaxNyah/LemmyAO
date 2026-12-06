@@ -52,6 +52,19 @@ export function loadCharIni(name: string, priority: RequestPriority = "auto"): P
 
 const KNOWN_SIDES = new Set<string>(Object.values(Side));
 
+/**
+ * How a character's `[Options] model` key renders: a .pmx is a Babylon/MMD
+ * model, a .json is a spine skeleton (its atlas shares the stem). Anything
+ * else (and no key) keeps the 2D sprites.
+ */
+export function modelFormat(model: string): "mmd" | "spine" | null {
+  const file = String(model ?? "").trim().toLowerCase();
+  if (file.endsWith(".pmx")) return "mmd";
+  if (file.endsWith(".json")) return "spine";
+  return null;
+}
+
+
 /** What the viewport needs to show a character, from its char.ini. */
 export interface CharacterInfo {
   name: string;
