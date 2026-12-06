@@ -26,8 +26,15 @@ export function clampZoom(value: unknown): number {
 }
 
 export interface SpinePersona {
+  /**
+   * Costume identity: the ShinyColors enza ID (`1040260010`) or the Nikke
+   * skeleton stem (`c010_00`); derived from `path` on decode.
+   */
   enzaId: string;
-  /** The exact costume folder, e.g. `spine/idols/stand_costume/1040260010/`. */
+  /**
+   * The exact costume: a ShinyColors folder (`spine/idols/stand/1040260010/`)
+   * or a Nikke costume path (`nikke/c010/c010_00`, `nikke/c010/aim/c010_aim_00`).
+   */
   path: string;
   /** The dress name, for the UI. */
   label: string;
@@ -50,6 +57,9 @@ export interface WirePersona {
 
 const WIRE_PREFIX = "sc:";
 const STORAGE_KEY = "live2dPersonas";
+
+/** Nikke costume paths (`nikke/<id>[/aim|cover]/<stem>`); the stem is the identity. */
+const NIKKE_PATH = /^nikke\/[A-Za-z0-9_-]+\/(?:(?:aim|cover)\/)?[A-Za-z0-9_-]+$/;
 
 /** Only characters the `:`/`+`/`*` wire separators can't split survive encoding. */
 const cleanAnimation = (name: string) => String(name ?? "").replace(/[+:#*\s]/g, "");
@@ -99,7 +109,11 @@ export function decodePersona(emote: string | null | undefined): WirePersona | n
   if (colon <= 0) return null;
   const path = rest.slice(0, colon).replace(/^\/+/, "");
   if (!path || path.includes("..") || !/^[\w./-]+$/.test(path)) return null;
-  const enzaId = enzaIdFromPath(path);
+  // Nikke costume paths carry their skeleton stem as the identity; ShinyColors
+  // paths are identified by the numeric enza ID in the last segment.
+  const enzaId = path.startsWith("nikke/")
+    ? (NIKKE_PATH.test(path) ? path.split("/").filter(Boolean).pop() ?? "" : "")
+    : enzaIdFromPath(path);
   if (!enzaId) return null;
   const rawParts = rest.slice(colon + 1).split("+");
   // A trailing `*<percent>` is the zoom, not part of the last animation name.

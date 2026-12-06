@@ -105,6 +105,30 @@ export function readLoopStarts(skeletonData: unknown): Map<string, number> {
 }
 
 /**
+ * The first state track, as pixi-spine exposes it. `trackTime` counts up
+ * without wrapping; looping playback wraps it inside `getAnimationTime()`.
+ */
+export interface SpineTrackLike {
+  trackTime?: number;
+  timeScale?: number;
+  loop?: boolean;
+  animation?: { name?: string; duration?: number } | null;
+}
+
+/**
+ * Whether a state track is still playing. A looping track never ends (its
+ * `trackTime` grows past the clip and playback wraps), so it must count as
+ * live no matter how long it has run — otherwise the liveness safety net
+ * re-issues an idle loop over and over.
+ */
+export function isLiveTrack(track: SpineTrackLike | null | undefined): boolean {
+  if (!track || track.timeScale === 0) return false;
+  if (track.loop) return true;
+  const duration = track.animation?.duration ?? 0;
+  return !(duration > 0) || (track.trackTime ?? 0) < duration - 1e-3;
+}
+
+/**
  * A loop point that can safely be seeked to: non-negative and before the clip
  * ends. Anything else (missing, or a value past the duration — which makes a
  * track complete instantly and read as a freeze) is unusable.
@@ -145,6 +169,18 @@ export function resolveAnimation(
   if (match) return match;
   const wait = animations.find((a) => a.name.toLowerCase() === "wait");
   return wait?.name ?? animations[0]?.name ?? null;
+}
+
+/**
+ * The idle clip to fall back on when nothing specific is chosen: ShinyColors
+ * ships `wait`, Nikke ships `idle`, and otherwise the first animation.
+ */
+export function resolveIdle(animations: readonly SpineAnimation[]): string | null {
+  for (const wanted of ["wait", "idle"]) {
+    const match = animations.find((animation) => animation.name.toLowerCase() === wanted);
+    if (match) return match.name;
+  }
+  return animations[0]?.name ?? null;
 }
 
 /** The talking-loop animation, when the skeleton has one. */

@@ -13,24 +13,29 @@ import { Application, BaseTexture } from "pixi.js";
 import { Spine, TextureAtlas } from "pixi-spine";
 import * as spine37 from "@pixi-spine/runtime-3.7";
 import * as spine38 from "@pixi-spine/runtime-3.8";
+import * as spine40 from "@pixi-spine/runtime-4.0";
 import * as spine41 from "@pixi-spine/runtime-4.1";
 
 import { cachedFetch, type SpineFetchOptions } from "./caching";
 import { readAnimations, readLoopStarts, type SpineAnimation } from "./animations";
-import { spineRuntimeVersion, type SpineRuntimeVersion } from "./spine-files";
+import { spineRuntimeVersion, spineVersionFromBinary, type SpineRuntimeVersion } from "./spine-files";
 import { zoomAboutPivot } from "./zoom";
 
-// The three runtime packages share one API surface but not one type identity.
+// The runtime packages share one API surface but not one type identity.
 interface SpineParserModule {
   AtlasAttachmentLoader: new (atlas: TextureAtlas) => unknown;
   SkeletonJson: new (loader: unknown, scale?: number) => {
     readSkeletonData(json: unknown): unknown;
+  };
+  SkeletonBinary: new (loader: unknown) => {
+    readSkeletonData(binary: unknown): unknown;
   };
 }
 
 const RUNTIMES: Record<SpineRuntimeVersion, SpineParserModule> = {
   "3.7": spine37 as unknown as SpineParserModule,
   "3.8": spine38 as unknown as SpineParserModule,
+  "4.0": spine40 as unknown as SpineParserModule,
   "4.1": spine41 as unknown as SpineParserModule,
 };
 
@@ -80,12 +85,36 @@ export function createSpineScene(canvas: HTMLCanvasElement): SpineScene {
 }
 
 export interface LoadSpineOptions {
-  jsonUrl: string;
+  /** JSON skeleton URL (`.json`); give this or `skelUrl`. */
+  jsonUrl?: string;
+  /** Binary skeleton URL (`.skel`, spine 4.0/4.1); give this or `jsonUrl`. */
+  skelUrl?: string;
   atlasUrl: string;
   /** Response fetcher; defaults to the shared cache-first one. */
   fetch?: Fetcher;
   /** Cache storage override (tests pass null to stay off the Cache API). */
   cacheStorage?: SpineFetchOptions["cacheStorage"];
+}
+
+/** A binary skeleton that is really JSON (some hosts rename the file). */
+function looksLikeJson(bytes: Uint8Array): boolean {
+  for (const byte of bytes.subarray(0, 16)) {
+    if (byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d || byte === 0xef || byte === 0xbb || byte === 0xbf) continue;
+    return byte === 0x7b; // "{"
+  }
+  return false;
+}
+
+/** Parses a JSON skeleton with the runtime its version names. */
+function readJsonSkeleton(json: unknown, atlas: TextureAtlas, source: string): unknown {
+  const version = String((json as { skeleton?: { spine?: unknown } } | null)?.skeleton?.spine ?? "");
+  const runtime = RUNTIMES[spineRuntimeVersion(version) ?? "3.7"];
+  const parser = new runtime.SkeletonJson(new runtime.AtlasAttachmentLoader(atlas));
+  try {
+    return parser.readSkeletonData(json);
+  } catch (error) {
+    throw new Error(`Could not parse the spine skeleton ${source}: ${(error as Error).message}`);
+  }
 }
 
 export interface LoadedSpine {
@@ -166,27 +195,58 @@ async function loadAtlas(atlasText: string, atlasUrl: string, fetcher: Fetcher):
 
 /** Loads and parses a skeleton (+atlas+textures) into a drawable Spine. */
 export async function loadSpine(options: LoadSpineOptions): Promise<LoadedSpine> {
+  const source = options.skelUrl ?? options.jsonUrl;
+  if (!source || (options.skelUrl && options.jsonUrl)) {
+    throw new Error("loadSpine needs exactly one of jsonUrl or skelUrl.");
+  }
   const fetcher: Fetcher =
     options.fetch ?? ((url: string) => cachedFetch(url, { cacheStorage: options.cacheStorage }));
 
-  const [jsonResponse, atlasResponse] = await Promise.all([
-    fetcher(options.jsonUrl),
+  const [sourceResponse, atlasResponse] = await Promise.all([
+    fetcher(source),
     fetcher(options.atlasUrl),
   ]);
-  if (!jsonResponse.ok) {
-    throw new Error(`Could not load ${options.jsonUrl} (HTTP ${jsonResponse.status}).`);
+  if (!sourceResponse.ok) {
+    throw new Error(`Could not load ${source} (HTTP ${sourceResponse.status}).`);
   }
   if (!atlasResponse.ok) {
     throw new Error(`Could not load ${options.atlasUrl} (HTTP ${atlasResponse.status}).`);
   }
-
-  const json = await jsonResponse.json();
-  const version = String((json as { skeleton?: { spine?: unknown } } | null)?.skeleton?.spine ?? "");
-  const runtime = RUNTIMES[spineRuntimeVersion(version) ?? "3.7"];
   const atlas = await loadAtlas(await atlasResponse.text(), options.atlasUrl, fetcher);
 
-  const parser = new runtime.SkeletonJson(new runtime.AtlasAttachmentLoader(atlas));
-  const skeletonData = parser.readSkeletonData(json);
+  let version: string;
+  let skeletonData: unknown;
+  let json: unknown;
+  if (options.skelUrl) {
+    const bytes = new Uint8Array(await sourceResponse.arrayBuffer());
+    if (looksLikeJson(bytes)) {
+      // Some hosts serve JSON under a `.skel` name; the sniff keeps them usable.
+      json = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+      version = String((json as { skeleton?: { spine?: unknown } } | null)?.skeleton?.spine ?? "");
+      skeletonData = readJsonSkeleton(json, atlas, source);
+    } else {
+      version = spineVersionFromBinary(bytes);
+      const runtimeVersion = spineRuntimeVersion(version);
+      if (!runtimeVersion) {
+        throw new Error(`Unsupported spine version "${version || "?"}" in ${source}.`);
+      }
+      const runtime = RUNTIMES[runtimeVersion];
+      if (!runtime.SkeletonBinary) {
+        // The 3.7 package has no binary reader; only 4.x ships one.
+        throw new Error(`Binary skeletons are not supported for spine ${version} (${source}).`);
+      }
+      try {
+        skeletonData = new runtime.SkeletonBinary(new runtime.AtlasAttachmentLoader(atlas)).readSkeletonData(bytes);
+      } catch (error) {
+        throw new Error(`Could not parse the spine skeleton ${source}: ${(error as Error).message}`);
+      }
+    }
+  } else {
+    json = await sourceResponse.json();
+    version = String((json as { skeleton?: { spine?: unknown } } | null)?.skeleton?.spine ?? "");
+    skeletonData = readJsonSkeleton(json, atlas, source);
+  }
+
   const spine = new Spine(skeletonData as never);
   spine.autoUpdate = true;
   // Measure the framing bounds NOW, while the skeleton is still in its setup
@@ -206,8 +266,10 @@ export async function loadSpine(options: LoadSpineOptions): Promise<LoadedSpine>
   // first play. The parsed timelines can miss it when the skeleton's event
   // data isn't declared top-level, so fold in values read from the raw JSON.
   const loopStarts = readLoopStarts(skeletonData);
-  for (const [name, start] of readLoopStarts(json)) {
-    if (!loopStarts.has(name)) loopStarts.set(name, start);
+  if (json) {
+    for (const [name, start] of readLoopStarts(json)) {
+      if (!loopStarts.has(name)) loopStarts.set(name, start);
+    }
   }
   return {
     spine,

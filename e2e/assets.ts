@@ -115,6 +115,25 @@ export function spineSkeleton() {
   });
 }
 
+/**
+ * A minimal spine 4.0 skeleton shaped like a Nikke costume (idle/angry bodies).
+ * Nikke hosts ship binary `.skel` files; the e2e serves this JSON under the
+ * `.skel` name, which the loader accepts too.
+ */
+export function nikkeSkeleton() {
+  return JSON.stringify({
+    skeleton: { hash: "lemmyao-nikke", spine: "4.0.47", x: 0, y: 0, width: 100, height: 100, images: "", audio: "" },
+    bones: [{ name: "root" }],
+    slots: [{ name: "body", bone: "root", attachment: "body" }],
+    skins: { default: { body: { body: { x: 0, y: 0, width: 100, height: 100 } } } },
+    animations: {
+      idle: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 1, angle: 2 }] } } },
+      angry: { bones: { root: { rotate: [{ time: 0, angle: -2 }, { time: 0.5, angle: 2 }] } } },
+      talk_start: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 0.5, angle: 1 }] } } },
+    },
+  });
+}
+
 /** The atlas matching spineSkeleton (one 4x4 page, region `body`). */
 export const SPINE_ATLAS = `data.png
  size: 4,4

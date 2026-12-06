@@ -9,12 +9,16 @@
 import {
   animationDurationMs,
   findAnimation,
+  isLiveTrack,
   isOverlayAnimation,
   resolveAnimation,
+  resolveIdle,
   resolveTalkAnimation,
   validLoopStart,
+  type SpineTrackLike,
 } from "../../spine/animations";
 import { resolveShinyCostume } from "../../spine/shinycolors";
+import { resolveNikkeCostume } from "../../spine/nikke";
 import { ZOOM_DEFAULT, type WirePersona } from "../../spine/persona";
 import type { SpineInfo } from "./types";
 
@@ -224,13 +228,13 @@ export class SpineController {
     options: { pair?: boolean } = {},
   ): Promise<SpineInfo | null> {
     this.host = host;
-    const modelFile = `shinycolors:${persona.path}`;
+    // The persona's path names its source: ShinyColors folders stream through
+    // the proxy, Nikke costume paths stream from their own host.
+    const modelFile = persona.path.startsWith("nikke/") ? persona.path : `shinycolors:${persona.path}`;
     const asset = await this.loadModel(charName, modelFile);
     if (!asset) return null;
     const body =
-      findAnimation(asset.animations, persona.body) ??
-      findAnimation(asset.animations, "wait") ??
-      resolveAnimation(asset.animations, "wait");
+      findAnimation(asset.animations, persona.body) ?? resolveIdle(asset.animations);
     if (!body) return null;
     // A pair character keeps its owner's chosen body (looped by the playback
     // rules) but never layers face/lip overlays â€” it isn't the one speaking.
@@ -321,7 +325,7 @@ export class SpineController {
     if (info.animation) {
       // A persona: one body animation plus any face_/lip_/eye_ overlays, which
       // merge cleanly on their own tracks. Two body animations would fight.
-      const idle = resolveAnimation(asset.animations, "wait");
+      const idle = resolveIdle(asset.animations);
       const body = findAnimation(asset.animations, info.animation) ?? idle;
       const overlays = info.overlays ?? [];
       overlays.forEach((name, track) => state.setAnimation(1 + track, name, true));
@@ -378,13 +382,7 @@ export class SpineController {
 
   /** True when channel 0 runs a track that is still actually playing. */
   private hasAnyLiveTrack(asset: LoadedSpine): boolean {
-    const track = asset.spine.state.tracks[0] as
-      | { trackTime?: number; timeScale?: number; animation?: { name?: string; duration?: number } }
-      | null
-      | undefined;
-    if (!track || track.timeScale === 0) return false;
-    const duration = track.animation?.duration ?? 0;
-    return !(duration > 0) || (track.trackTime ?? 0) < duration - 1e-3;
+    return isLiveTrack(asset.spine.state.tracks[0] as SpineTrackLike | null | undefined);
   }
 
   /** True when channel 0 runs the expected clip and is still playing. */
@@ -406,6 +404,10 @@ export class SpineController {
     if (this.canvas.style.display === "none") return;
     if (this.hasAnyLiveTrack(this.active)) return;
     this.healing = true;
+    if ((window as unknown as { __spineProbe?: boolean }).__spineProbe) {
+      const replays = Number(this.canvas.dataset.spineReplays ?? "0") || 0;
+      this.canvas.dataset.spineReplays = String(replays + 1);
+    }
     void this.playEmote({ ...this.playingEmote, playPreanim: false }).finally(() => {
       this.healing = false;
     });
@@ -445,6 +447,14 @@ export class SpineController {
         if (modelFile.toLowerCase().startsWith("shinycolors:")) {
           const costume = await resolveShinyCostume(modelFile);
           asset = await loadSpine({ jsonUrl: costume.urls.json, atlasUrl: costume.urls.atlas });
+        } else if (
+          modelFile.toLowerCase().startsWith("nikke:") ||
+          modelFile.toLowerCase().startsWith("nikke/")
+        ) {
+          // Nikke costumes are binary `.skel` files (spine 4.0/4.1) that the
+          // host serves CORS-open, so they stream straight from it.
+          const costume = resolveNikkeCostume(modelFile);
+          asset = await loadSpine({ skelUrl: costume.urls.skel, atlasUrl: costume.urls.atlas });
         } else {
           const folder = this.characterFolder(charName);
           const jsonUrl = `${folder}${encodeURI(modelFile)}`;

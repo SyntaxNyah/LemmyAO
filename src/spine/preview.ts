@@ -12,7 +12,6 @@ import {
   type SpineScene,
 } from "./runtime";
 import { defaultCheckedAnimations, type SpineAnimation } from "./animations";
-import type { SpineDataUrls } from "./shinycolors";
 
 export interface PreviewResult {
   animations: SpineAnimation[];
@@ -32,7 +31,7 @@ export class SpinePreview {
   /** Shows `urls` on `canvas`, replacing whatever was shown before. */
   async show(
     canvas: HTMLCanvasElement,
-    urls: Pick<SpineDataUrls, "json" | "atlas">,
+    urls: { json?: string; skel?: string; atlas: string },
     zoom = 1,
   ): Promise<PreviewResult> {
     const generation = ++this.generation;
@@ -48,7 +47,9 @@ export class SpinePreview {
     }
 
     try {
-      const asset = await loadSpine({ jsonUrl: urls.json, atlasUrl: urls.atlas });
+      const asset = urls.skel
+        ? await loadSpine({ skelUrl: urls.skel, atlasUrl: urls.atlas })
+        : await loadSpine({ jsonUrl: urls.json ?? "", atlasUrl: urls.atlas });
       if (generation !== this.generation) {
         asset.destroy();
         throw new Error("Superseded by a newer costume.");

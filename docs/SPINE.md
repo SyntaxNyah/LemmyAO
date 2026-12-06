@@ -193,3 +193,32 @@ location /shinycolors/ {
 Without the proxy the viewer reports a load error; the rest of the client is
 unaffected. The dress-list API itself (`api.shinycolors.moe`) is CORS-enabled
 and is called directly.
+
+## Nikke costumes
+
+The Live2D tab's **Nikke** source streams costumes from
+[nikke-db-legacy](https://nikke-db-legacy.pages.dev/l2d/) the same way the
+ShinyColors source streams its costumes:
+
+- `GET /js/json/l2d.json` lists every costume (`{ name, id, version? }`, ~270
+  entries). The host sends `Access-Control-Allow-Origin: *`, so the client
+  fetches it directly — **no proxy** and no deployment changes.
+- A costume is `/l2d/<id>/<id>_00.{skel,atlas,png}`; the pose variants are
+  `/l2d/<id>/aim/<id>_aim_00.*` and `/l2d/<id>/cover/<id>_cover_00.*`. The PNG
+  name comes from the atlas, not the folder (e.g. `c010_03` uses
+  `c010_02.png`).
+- Skeletons are **binary `.skel`** files, not JSON. They are parsed directly by
+  pixi-spine's `SkeletonBinary`: spine **4.0.x** with the 4.0 runtime and
+  **4.1.x** with the 4.1 runtime (both bundled). The version is sniffed from
+  the file header; newer versions (4.2+) are rejected with a clear error. A
+  JSON skeleton served under a `.skel` name is detected and parsed as JSON.
+- Bodies come from the skeleton itself (`idle`, `angry`, …); `idle` is the
+  loop, `talk_start` is a one-shot transition and there are no
+  `face_`/`lip_` overlay clips, so the overlay rows stay hidden. Picking a
+  costume stores the usual persona, and the wire payload is
+  `sc:nikke/<id>/<stem>:<body>*<zoom>`.
+
+Only the manifest and the skeleton/atlas/texture files are fetched; nothing is
+vendored in this repository, and everything goes through the shared
+`lemmyao-spine-v1` cache like the ShinyColors files.
+

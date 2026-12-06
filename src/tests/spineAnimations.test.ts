@@ -3,9 +3,11 @@ import {
   animationDurationMs,
   defaultCheckedAnimations,
   findAnimation,
+  isLiveTrack,
   readAnimations,
   readLoopStarts,
   resolveAnimation,
+  resolveIdle,
   resolveTalkAnimation,
   validLoopStart,
   type SpineAnimation,
@@ -166,5 +168,41 @@ describe("defaultCheckedAnimations", () => {
     expect(defaultCheckedAnimations(ANIMATIONS)).toEqual(["wait"]);
     expect(defaultCheckedAnimations([{ name: "idle", duration: 1 }])).toEqual(["idle"]);
     expect(defaultCheckedAnimations([])).toEqual([]);
+  });
+});
+
+describe("resolveIdle", () => {
+  test("prefers wait, then idle, then the first animation", () => {
+    const mixed = [
+      { name: "action", duration: 1 },
+      { name: "Idle", duration: 1 },
+      { name: "wait", duration: 1 },
+    ];
+    expect(resolveIdle(mixed)).toBe("wait");
+    expect(resolveIdle([{ name: "action", duration: 1 }, { name: "Idle", duration: 1 }])).toBe("Idle");
+    expect(resolveIdle([{ name: "action", duration: 1 }])).toBe("action");
+    expect(resolveIdle([])).toBeNull();
+  });
+});
+
+describe("isLiveTrack", () => {
+  const clip = { name: "wait", duration: 2 };
+
+  test("a looping track never ends, even long past one clip length", () => {
+    expect(isLiveTrack({ loop: true, trackTime: 99, animation: clip })).toBe(true);
+    expect(isLiveTrack({ loop: true, trackTime: 0, animation: clip })).toBe(true);
+  });
+
+  test("one-shots are live only inside their clip", () => {
+    expect(isLiveTrack({ loop: false, trackTime: 1, animation: clip })).toBe(true);
+    expect(isLiveTrack({ loop: false, trackTime: 2, animation: clip })).toBe(false);
+    expect(isLiveTrack({ loop: false, trackTime: 2.5, animation: clip })).toBe(false);
+  });
+
+  test("paused, missing and durationless tracks", () => {
+    expect(isLiveTrack(null)).toBe(false);
+    expect(isLiveTrack(undefined)).toBe(false);
+    expect(isLiveTrack({ loop: true, timeScale: 0, animation: clip })).toBe(false);
+    expect(isLiveTrack({ loop: false, animation: { name: "pose", duration: 0 } })).toBe(true);
   });
 });

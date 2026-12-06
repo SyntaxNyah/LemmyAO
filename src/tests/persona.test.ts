@@ -124,6 +124,36 @@ describe("encodePersona / decodePersona", () => {
   });
 });
 
+describe("Nikke personas", () => {
+  test("round-trips a Nikke costume through the wire", () => {
+    const persona: SpinePersona = {
+      enzaId: "c010_00",
+      path: "nikke/c010/c010_00",
+      label: "Rapi",
+      body: "idle",
+      overlays: [],
+      zoom: 150,
+    };
+    const encoded = encodePersona(persona);
+    expect(encoded).toBe("sc:nikke/c010/c010_00:idle*150");
+    expect(decodePersona(encoded)).toEqual({
+      enzaId: "c010_00",
+      path: "nikke/c010/c010_00",
+      body: "idle",
+      overlays: [],
+      zoom: 150,
+    });
+  });
+
+  test("accepts aim/cover paths and rejects malformed Nikke paths", () => {
+    expect(decodePersona("sc:nikke/c010/aim/c010_aim_00:idle")?.enzaId).toBe("c010_aim_00");
+    expect(decodePersona("sc:nikke/c010/cover/c010_cover_00:idle")?.path).toBe("nikke/c010/cover/c010_cover_00");
+    expect(decodePersona("sc:nikke/c010/:idle")).toBeNull();
+    expect(decodePersona("sc:nikke/bad id/c010_00:idle")).toBeNull();
+    expect(decodePersona("sc:nikke/c010/sideways/c010_x:idle")).toBeNull();
+  });
+});
+
 describe("enzaIdFromPath", () => {
   test("takes the trailing costume ID", () => {
     expect(enzaIdFromPath("spine/idols/stand/1040260010/")).toBe("1040260010");

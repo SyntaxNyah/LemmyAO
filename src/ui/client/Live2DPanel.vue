@@ -14,7 +14,17 @@ import {
   type DressEntry,
   type IdolEntry,
 } from "../../spine/shinycolors";
-import type { SpineAnimation } from "../../spine/animations";
+import { resolveIdle, type SpineAnimation } from "../../spine/animations";
+import {
+  fetchNikkeManifest,
+  NIKKE_POSES,
+  nikkeCostumePath,
+  nikkeUrls,
+  parseNikkePath,
+  type NikkeCostume,
+  type NikkePose,
+} from "../../spine/nikke";
+import ComboBox, { type ComboItem } from "../components/ComboBox.vue";
 import {
   clampZoom,
   enzaIdFromPath,
@@ -68,6 +78,25 @@ const currentBody = computed(() => persona.value?.body ?? "");
 /** The persona's zoom percent (100 when nothing was picked yet). */
 const zoom = computed(() => persona.value?.zoom ?? ZOOM_DEFAULT);
 
+/** Which host the costume comes from: ShinyColors or Nikke. */
+type PersonaSource = "shiny" | "nikke";
+const source = ref<PersonaSource>("shiny");
+const nikke = ref<NikkeCostume[]>([]);
+const nikkeQuery = ref("");
+const nikkeLoading = ref(false);
+const isNikke = computed(() => persona.value?.path.startsWith("nikke/") ?? false);
+const nikkePose = computed<NikkePose>(() => {
+  const personaPath = persona.value?.path;
+  return (personaPath ? parseNikkePath(personaPath)?.pose : undefined) ?? "full";
+});
+const nikkeItems = computed<ComboItem[]>(() => {
+  const query = nikkeQuery.value.trim().toLowerCase();
+  return nikke.value
+    .filter((costume) => !query || costume.name.toLowerCase().includes(query) || costume.id.toLowerCase().includes(query))
+    .slice(0, 50)
+    .map((costume) => ({ key: costume.id, label: costume.name, hint: costume.id }));
+});
+
 /** The idol a character's shinycolors model points at, when it does. */
 function idolForModel(model: string): string {
   const parsed = parseShinyModel(model);
@@ -88,12 +117,21 @@ watch(
     status.value = "";
     error.value = false;
     persona.value = name ? loadPersona(name) : null;
+    // A saved Nikke costume reopens on the Nikke source (its manifest drives
+    // the picker); everything else keeps the ShinyColors idol flow.
+    const savedNikke = persona.value?.path.startsWith("nikke/") ?? false;
+    source.value = savedNikke ? "nikke" : "shiny";
+    if (savedNikke) void loadNikkeManifest();
     // Selecting a character lands on her costumes: resolve the idol from the
     // char.ini model, the saved persona, or the character's own name.
     let idol = name ? idolForModel(character.value?.model ?? "") : "";
-    if (!idol && persona.value) idol = idolIdFromEnzaId(persona.value.enzaId) ?? "";
-    idolId.value = idol;
+    if (!idol && persona.value && !savedNikke) idol = idolIdFromEnzaId(persona.value.enzaId) ?? "";
+    idolId.value = savedNikke ? "" : idol;
     if (!name) return;
+    if (savedNikke) {
+      if (persona.value) await showPersona(persona.value);
+      return;
+    }
     await loadIdols();
     if (!idolId.value && idols.value.length > 0) {
       idolId.value = findIdolByName(idols.value, name)?.idolId ?? "";
@@ -157,6 +195,79 @@ async function selectCostume(asset: DressAsset, dressName: string) {
   await showPersona(next);
 }
 
+/** The host's Nikke costume list (one request per session). */
+async function loadNikkeManifest() {
+  if (nikke.value.length || nikkeLoading.value) return;
+  nikkeLoading.value = true;
+  try {
+    nikke.value = await fetchNikkeManifest();
+    if (!nikke.value.length) status.value = "The Nikke costume list is empty.";
+  } catch (failure) {
+    status.value = failure instanceof Error ? failure.message : "Could not load the Nikke costume list.";
+    error.value = true;
+  } finally {
+    nikkeLoading.value = false;
+  }
+}
+
+/** Switches the costume source shown in the tab. */
+function switchSource(next: PersonaSource) {
+  source.value = next;
+  if (next === "nikke") {
+    void loadNikkeManifest();
+    return;
+  }
+  const name = character.value?.name;
+  if (!name) return;
+  void loadIdols().then(() => {
+    if (!idolId.value) {
+      idolId.value = (character.value ? idolForModel(character.value.model ?? "") : "") || findIdolByName(idols.value, name)?.idolId || "";
+    }
+    if (idolId.value) void loadDresslist();
+  });
+}
+
+/** Applies a Nikke costume from the manifest (current pose when one is set). */
+async function selectNikke(id: string, pose: NikkePose, label?: string) {
+  const name = character.value?.name;
+  if (!name) return;
+  const path = nikkeCostumePath(id, pose);
+  const parsed = parseNikkePath(path);
+  if (!parsed) return;
+  const costume = nikke.value.find((entry) => entry.id.toLowerCase() === id.toLowerCase());
+  const next: SpinePersona = {
+    enzaId: parsed.stem,
+    path,
+    label: label ?? costume?.name ?? id,
+    body: "idle",
+    overlays: [],
+    zoom: ZOOM_DEFAULT,
+  };
+  persona.value = next;
+  savePersona(name, next);
+  await showPersona(next);
+}
+
+/** Re-loads the current Nikke costume in another pose, keeping her body mix. */
+async function changeNikkePose(pose: NikkePose) {
+  const current = persona.value;
+  const parsed = current ? parseNikkePath(current.path) : null;
+  if (!current || !parsed || parsed.pose === pose) return;
+  const name = character.value?.name;
+  if (!name) return;
+  const path = nikkeCostumePath(parsed.id, pose);
+  const nextParsed = parseNikkePath(path);
+  if (!nextParsed) return;
+  const next: SpinePersona = { ...current, enzaId: nextParsed.stem, path };
+  persona.value = next;
+  savePersona(name, next);
+  await showPersona(next);
+}
+
+function pickNikke(item: ComboItem) {
+  void selectNikke(String(item.key), nikkePose.value);
+}
+
 async function showPersona(selection: SpinePersona) {
   const current = ++generation;
   busy.value = true;
@@ -171,16 +282,14 @@ async function showPersona(selection: SpinePersona) {
     preview ??= new Preview();
     const result = await preview.show(
       canvas.value,
-      spineDataUrls(selection.path),
+      selection.path.startsWith("nikke/") ? nikkeUrls(selection.path) : spineDataUrls(selection.path),
       clampZoom(selection.zoom ?? ZOOM_DEFAULT) / 100,
     );
     if (current !== generation) return;
     animations.value = result.animations;
     const available = new Set(result.animations.map((a) => a.name));
     for (const name of result.checked) preview.toggle(name, false);
-    const body = available.has(selection.body)
-      ? selection.body
-      : result.animations.find((a) => a.name.toLowerCase() === "wait")?.name ?? result.animations[0]?.name;
+    const body = available.has(selection.body) ? selection.body : (resolveIdle(result.animations) ?? result.animations[0]?.name);
     const overlays = onePerCategory(
       selection.overlays.filter((name) => available.has(name) && overlayCategory(name)),
     );
@@ -306,6 +415,28 @@ onBeforeUnmount(() => {
           Exit Live2D (use sprites)
         </button>
       </div>
+
+      <div class="sources" role="group" aria-label="Live2D source">
+        <button
+          class="btn"
+          :class="{ 'btn-primary': source === 'shiny' }"
+          type="button"
+          data-live2d-source="shiny"
+          @click="switchSource('shiny')"
+        >
+          ShinyColors
+        </button>
+        <button
+          class="btn"
+          :class="{ 'btn-primary': source === 'nikke' }"
+          type="button"
+          data-live2d-source="nikke"
+          @click="switchSource('nikke')"
+        >
+          Nikke
+        </button>
+      </div>
+
       <p v-if="status" :class="error ? 'danger-text' : 'muted'" role="status" data-live2d-status>{{ status }}</p>
       <canvas ref="canvas" class="preview" aria-label="Live2D preview"></canvas>
       <section v-if="persona" class="group">
@@ -382,7 +513,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
       </template>
-      <section class="group">
+      <section v-if="source === 'shiny'" class="group">
         <h3>Costume</h3>
         <div class="inline">
           <select
@@ -413,6 +544,31 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
+      </section>
+      <section v-if="source === 'nikke'" class="group">
+        <h3>Nikke costume</h3>
+        <ComboBox
+          v-model="nikkeQuery"
+          :items="nikkeItems"
+          label="Nikke costumes"
+          placeholder="Search Nikke costumes…"
+          :empty-text="nikkeLoading ? 'Loading Nikke costumes…' : 'No Nikke costumes match.'"
+          @pick="pickNikke"
+        />
+        <div v-if="isNikke" class="buttons" role="group" aria-label="Nikke pose">
+          <button
+            v-for="pose in NIKKE_POSES"
+            :key="pose.pose"
+            class="btn"
+            :class="{ 'btn-primary': nikkePose === pose.pose }"
+            type="button"
+            :data-live2d-pose="pose.pose"
+            @click="changeNikkePose(pose.pose)"
+          >
+            {{ pose.label }}
+          </button>
+        </div>
+        <p v-if="persona && !isNikke" class="muted">Pick a costume to use her in court.</p>
       </section>
     </template>
   </div>
@@ -448,6 +604,12 @@ onBeforeUnmount(() => {
 
 .persona-head p {
   margin: 0;
+}
+
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .btn-exit {
