@@ -59,12 +59,7 @@ export class SpineController {
 
   private resizeCanvas(): void {
     this.scene.resize(this.canvas.clientWidth, this.canvas.clientHeight);
-    if (this.active) {
-      // Courtroom slots frame a character like a 2D sprite does: fill the
-      // height with the feet on the bottom edge, even when the pose bounds
-      // are wider than the slot (a wide pose crops instead of shrinking).
-      fitSpine(this.active.spine, this.canvas.clientWidth, this.canvas.clientHeight, 0.98, "height");
-    }
+    if (this.active) fitSpine(this.active.spine, this.canvas.clientWidth, this.canvas.clientHeight);
   }
 
   /**

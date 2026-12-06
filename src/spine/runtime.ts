@@ -17,7 +17,6 @@ import * as spine41 from "@pixi-spine/runtime-4.1";
 
 import { cachedFetch, type SpineFetchOptions } from "./caching";
 import { readAnimations, readLoopStarts, type SpineAnimation } from "./animations";
-import { computeSpineFit, type SpineFitMode } from "./fit";
 import { spineRuntimeVersion, type SpineRuntimeVersion } from "./spine-files";
 
 // The three runtime packages share one API surface but not one type identity.
@@ -208,20 +207,8 @@ export function applyDefaultSkin(spine: Spine): void {
   }
 }
 
-/**
- * Scales and positions a skeleton inside a viewport.
- *
- * See {@link computeSpineFit}: `contain` fits the whole pose bounding box
- * (the Settings viewer); `height` fills the viewport height with the feet on
- * the bottom edge and lets a wide pose crop horizontally (courtroom slots).
- */
-export function fitSpine(
-  spine: Spine,
-  width: number,
-  height: number,
-  margin = 0.92,
-  mode: SpineFitMode = "contain",
-): void {
+/** Scales and centers a skeleton inside a viewport. */
+export function fitSpine(spine: Spine, width: number, height: number, margin = 0.92): void {
   // Apply the current state so the bounds reflect the current pose, not the
   // bind pose the skeleton is constructed in.
   (spine as unknown as { update?: (dt: number) => void }).update?.(0);
@@ -229,20 +216,14 @@ export function fitSpine(
   spine.scale.set(1);
   const bounds = spine.getLocalBounds();
   const skeleton = spine.spineData as { width?: number; height?: number } | undefined;
-  const fit = computeSpineFit(
-    {
-      x: bounds.x,
-      y: bounds.y,
-      width: bounds.width > 0 ? bounds.width : Math.max(1, skeleton?.width ?? 1),
-      height: bounds.height > 0 ? bounds.height : Math.max(1, skeleton?.height ?? 1),
-    },
-    width,
-    height,
-    margin,
-    mode,
+  const w = bounds.width > 0 ? bounds.width : Math.max(1, skeleton?.width ?? 1);
+  const h = bounds.height > 0 ? bounds.height : Math.max(1, skeleton?.height ?? 1);
+  const scale = Math.min(width / w, height / h) * margin;
+  if (!Number.isFinite(scale) || scale <= 0) return;
+  spine.scale.set(scale);
+  spine.position.set(
+    (width - w * scale) / 2 - bounds.x * scale,
+    (height - h * scale) / 2 - bounds.y * scale,
   );
-  if (!fit) return;
-  spine.scale.set(fit.scale);
-  spine.position.set(fit.x, fit.y);
 }
 
