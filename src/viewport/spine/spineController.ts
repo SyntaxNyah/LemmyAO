@@ -43,6 +43,12 @@ export class SpineController {
   private talkSuppressed = false;
   /** Persona zoom factor (1 = 100%); every client renders the same zoom. */
   private zoom = 1;
+  /** Position-pad offset (percent of the stage), applied as a render pan. */
+  private offset = { x: 0, y: 0 };
+  /** The offset currently baked into the spine's position. */
+  private appliedOffset = { x: 0, y: 0 };
+  /** Mirrors the slot's flip/opacity styles onto the decoupled canvas. */
+  private slotObserver: MutationObserver | null = null;
   private host = "";
 
   constructor() {
@@ -70,6 +76,11 @@ export class SpineController {
         this.zoom,
         this.zoomFloor(),
       );
+      // The Position pad pans the character like a sprite; the canvas itself
+      // never moves, so this is a render translation on top of the fit.
+      this.active.spine.position.x += (this.offset.x / 100) * this.canvas.clientWidth;
+      this.active.spine.position.y += (this.offset.y / 100) * this.canvas.clientHeight;
+      this.appliedOffset = { ...this.offset };
     }
   }
 
@@ -168,13 +179,38 @@ export class SpineController {
     };
   }
 
-  /** Reparents the render canvas into the active character slot. */
+  /**
+   * Mounts the render canvas over the whole stage. It deliberately lives
+   * OUTSIDE the `.client_char` slot: the IC-options Position pad moves that
+   * slot, and a canvas inside it would slide its drawing edge into the
+   * character (the "lobotomy" cut). Sitting beside the slot keeps the canvas
+   * glued to the game window; the offset is applied as a render pan instead.
+   */
   place(container: HTMLElement): void {
-    if (this.canvas.parentElement !== container) {
-      container.appendChild(this.canvas);
+    const host = container.parentElement ?? container;
+    if (this.canvas.parentElement !== host) {
+      host.insertBefore(this.canvas, container.nextSibling);
     }
     this.canvas.style.display = "";
+    this.watchSlot(container);
     this.resizeCanvas();
+  }
+
+  /** Flips/opacity are written on the slot; mirror them onto our canvas. */
+  private watchSlot(container: HTMLElement): void {
+    this.slotObserver?.disconnect();
+    const sync = () => {
+      this.canvas.style.transform = container.style.transform;
+      this.canvas.style.opacity = container.style.opacity;
+    };
+    this.slotObserver = new MutationObserver(sync);
+    this.slotObserver.observe(container, { attributes: true, attributeFilter: ["style"] });
+    sync();
+  }
+
+  /** The message's Position-pad offset, in percent of the stage. */
+  setOffset(offset: { x?: number; y?: number } | null | undefined): void {
+    this.offset = { x: Number(offset?.x ?? 0) || 0, y: Number(offset?.y ?? 0) || 0 };
   }
 
   /** Makes the message's skeleton the one on stage and frames it. */
@@ -202,9 +238,14 @@ export class SpineController {
     const asset = this.active ?? (await this.loadModel(info.charName, info.modelFile));
     if (!asset) return;
     // A persona carries its zoom on every message: re-frame when it changes,
-    // even if the animation itself is a repeat.
+    // even if the animation itself is a repeat. The Position offset pans the
+    // render, so a new offset re-frames too.
     const zoom = this.zoomFactor(info);
-    if (zoom !== this.zoom) {
+    if (
+      zoom !== this.zoom ||
+      this.offset.x !== this.appliedOffset.x ||
+      this.offset.y !== this.appliedOffset.y
+    ) {
       this.zoom = zoom;
       this.resizeCanvas();
     }
@@ -285,6 +326,11 @@ export class SpineController {
     this.personaLoop = null;
     this.playingEmote = null;
     this.zoom = 1;
+    this.offset = { x: 0, y: 0 };
+    this.slotObserver?.disconnect();
+    this.slotObserver = null;
+    this.canvas.style.transform = "";
+    this.canvas.style.opacity = "";
     if (this.active) {
       this.active.spine.state.clearTracks();
       this.scene.app.stage.removeChild(this.active.spine);

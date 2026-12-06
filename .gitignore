@@ -8,6 +8,7 @@ dev-assets/
 # Run artifacts (curl redirects on Windows create a literal NUL file)
 NUL
 *.log
+e2e-artifacts/
 
 # Editors
 .idea/

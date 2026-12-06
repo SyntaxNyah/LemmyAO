@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync } from "node:fs";
 import type { Browser, Page } from "puppeteer";
 import { png, spineSkeleton, SPINE_ATLAS } from "./assets";
 import { joinAs, launch, openClient, say, settle, startServer, wires, type Server } from "./harness";
@@ -157,8 +158,8 @@ describe("spine costumes", () => {
     watchPage(page);
     await joinAs(page, "SpineTest");
     await say(page, "Objection!");
-    await page.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
-    const size = await page.$eval("#client_def_char > canvas.client_char_spine", (canvas) => {
+    await page.waitForSelector("canvas.client_char_spine", { timeout: 45000 });
+    const size = await page.$eval("canvas.client_char_spine", (canvas) => {
       const element = canvas as HTMLCanvasElement;
       return { width: element.clientWidth, height: element.clientHeight };
     });
@@ -182,7 +183,7 @@ describe("spine costumes", () => {
     expect(await page.$(".emotes")).toBeNull();
     expect(await page.$("[data-live2d-note]")).not.toBeNull();
     await say(page, "Objection!");
-    await page.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
+    await page.waitForSelector("canvas.client_char_spine", { timeout: 45000 });
     // The dress list resolved the costume and streamed its three data files.
     expect(costumeHits).toHaveLength(3);
   }, 90000);
@@ -231,13 +232,47 @@ describe("spine costumes", () => {
     });
     expect(await page.$eval("[data-live2d-zoom]", (el) => (el as HTMLInputElement).value)).toBe("150");
     await say(page, "Objection!");
-    await page.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
+    await page.waitForSelector("canvas.client_char_spine", { timeout: 45000 });
     // Every supporting client learns the exact costume path, animation and zoom.
     const wire = wires(page).find(
       (line) =>
         line.startsWith("C: MS#") && line.includes("sc:spine/idols/stand/1040260010/:talk+lip_wait*150"),
     );
     expect(wire).toBeDefined();
+
+    // Position pad: lift the character 15% like the IC options do, then send
+    // again. The canvas must keep covering the window instead of sliding with
+    // the slot (otherwise its top edge slices the rig, zoomed or not).
+    await page.evaluate(() => {
+      const field = [...document.querySelectorAll("label.check")].find((l) => l.textContent?.trim() === "Lock Y");
+      const input = field!.querySelector("input")!;
+      if (input.checked) input.click();
+    });
+    await page.waitForFunction(() => !(document.querySelector("#offset-y") as HTMLInputElement).disabled);
+    await page.click("#offset-y");
+    await page.$eval("#offset-y", (el) => ((el as HTMLInputElement).value = ""));
+    await page.type("#offset-y", "15");
+    await page.keyboard.press("Tab");
+    await say(page, "wawa");
+    await page.waitForFunction(() => (document.getElementById("client_def_char") as HTMLElement).style.top === "15%");
+    const offsetCover = await page.evaluate(() => {
+      const canvas = document.querySelector("canvas.client_char_spine");
+      const win = document.getElementById("client_gamewindow");
+      if (!canvas || !win) return null;
+      const c = canvas.getBoundingClientRect();
+      const w = win.getBoundingClientRect();
+      return {
+        dx: Math.abs(c.left - w.left),
+        dy: Math.abs(c.top - w.top),
+        canvas: `${Math.round(c.width)}x${Math.round(c.height)}`,
+        window: `${Math.round(w.width)}x${Math.round(w.height)}`,
+      };
+    });
+    console.log("offset coverage", JSON.stringify(offsetCover));
+    mkdirSync("e2e-artifacts", { recursive: true });
+    await page.screenshot({ path: "e2e-artifacts/spine-offset.png" });
+    expect(offsetCover).not.toBeNull();
+    expect(offsetCover!.dy).toBeLessThan(2);
 
     // "Use sprites" must not brick the tab: the same panel keeps working.
     await page.click("[data-live2d-clear]");
