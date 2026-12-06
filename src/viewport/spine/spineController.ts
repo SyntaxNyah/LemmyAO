@@ -12,6 +12,7 @@ import {
   isOverlayAnimation,
   resolveAnimation,
   resolveTalkAnimation,
+  validLoopStart,
 } from "../../spine/animations";
 import { resolveShinyCostume } from "../../spine/shinycolors";
 import { ZOOM_DEFAULT, type WirePersona } from "../../spine/persona";
@@ -19,6 +20,20 @@ import type { SpineInfo } from "./types";
 
 /** Talking layers on a high track so a persona's animation mix can't collide. */
 const TALK_TRACK = 64;
+
+/** A clip's length in seconds (0 when the skeleton doesn't list it). */
+function clipDuration(asset: LoadedSpine, name: string): number {
+  return asset.animations.find((animation) => animation.name === name)?.duration ?? 0;
+}
+
+/**
+ * The clip's static `loop_start` when it is safe to seek to (before the clip
+ * ends). A value at/past the duration would complete the track instantly and
+ * read as a freeze/jitter, so it is treated as "no loop point".
+ */
+function knownLoopStart(asset: LoadedSpine, name: string): number | undefined {
+  return validLoopStart(asset.loopStarts.get(name), clipDuration(asset, name));
+}
 
 /**
  * Owns a single PIXI scene that renders spine (.json/.atlas/.png) characters
@@ -315,17 +330,17 @@ export class SpineController {
       if (!body || body === idle) {
         if (body) state.setAnimation(0, body, true);
       } else {
-        // The clip's `loop_start` event marks where it repeats: the intro
-        // plays (per the sender's Preanim box) and the clip then keeps looping
-        // from that point instead of snapping back to wait. Only the loop
-        // restarts skip the intro; an unticked Preanim box skips it up front.
-        // Clips without an event loop whole instead of holding a frame.
-        const loopStart = asset.loopStarts.get(body);
+        // The clip's `loop_start` marker (read from the skeleton JSON, never
+        // an inflated event time) marks where it repeats: the intro plays per
+        // the sender's Preanim box and the clip then keeps looping from that
+        // point instead of snapping back to wait. Only the loop restarts skip
+        // the intro; an unticked Preanim box skips it up front. Clips without
+        // a usable marker loop whole instead of holding a frame.
+        const loopStart = knownLoopStart(asset, body);
         const track = state.setAnimation(0, body, false);
-        // Arm the loop even when the static parse missed the event: the first
-        // play teaches it (the state listener records loop_start) and the
-        // completion handler restarts from it. Without an event the clip loops
-        // whole instead of settling on a last frame.
+        // Arm the loop even when the static value is missing: the first play
+        // can teach it (the listener records a normalized loop_start) and the
+        // completion handler restarts from it.
         this.personaLoop = { asset, animation: body };
         if (loopStart !== undefined && !info.playPreanim && track) {
           (track as { trackTime?: number }).trackTime = loopStart;
@@ -457,6 +472,11 @@ export class SpineController {
    * Learns each clip's `loop_start` event time (seconds) and restarts a
    * persona body from that point when the clip ends, so emotes loop in their
    * authored segment instead of snapping back to the idle mid-gesture.
+   *
+   * The static JSON value always wins. The event only fills a gap, and its
+   * time is normalized into the clip's own span first: on a whole-clip loop
+   * the track's `trackTime` keeps growing past the duration, and storing that
+   * inflated value made later plays seek past the end — the freeze Luka saw.
    */
   private watchAnimations(asset: LoadedSpine): void {
     asset.spine.state.addListener({
@@ -464,9 +484,13 @@ export class SpineController {
         const name = (event as { data?: { name?: string } } | null)?.data?.name;
         const track = entry as { animation?: { name?: string }; trackTime?: number } | null;
         const animation = track?.animation?.name;
-        if (name === "loop_start" && animation) {
-          asset.loopStarts.set(animation, Math.max(0, track?.trackTime ?? 0));
-        }
+        if (name !== "loop_start" || !animation) return;
+        if (knownLoopStart(asset, animation) !== undefined) return;
+        const duration = clipDuration(asset, animation);
+        const time = Math.max(0, track?.trackTime ?? 0);
+        const start = duration > 0 ? time % duration : time;
+        if (duration > 0 && start >= duration) return;
+        asset.loopStarts.set(animation, start);
       },
       complete: (entry) => this.onBodyComplete(asset, entry as unknown),
     });
@@ -477,7 +501,7 @@ export class SpineController {
     if ((track?.trackIndex ?? 0) !== 0) return;
     const loop = this.personaLoop;
     if (!loop || loop.asset !== asset || loop.animation !== track?.animation?.name) return;
-    const loopStart = asset.loopStarts.get(loop.animation);
+    const loopStart = knownLoopStart(asset, loop.animation);
     if (loopStart === undefined) {
       // No authored loop point: loop the whole clip so it never holds a frame.
       asset.spine.state.setAnimation(0, loop.animation, true);

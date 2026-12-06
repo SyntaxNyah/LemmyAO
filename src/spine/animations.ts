@@ -35,27 +35,84 @@ export function isOverlayAnimation(name: string): boolean {
   return /^(face|lip|eye)_/i.test(String(name ?? ""));
 }
 
+interface LoopEventLike {
+  time?: unknown;
+  name?: unknown;
+  data?: { name?: unknown };
+}
+
+/** Every event list an animation carries, raw JSON or parsed runtime shape. */
+function eventListsOf(animation: unknown): LoopEventLike[][] {
+  const lists: LoopEventLike[][] = [];
+  const record = animation as { events?: unknown; timelines?: unknown } | null;
+  // Raw spine JSON keeps a clip's events straight on the animation object;
+  // parsed runtime data keeps them in an EventTimeline inside `timelines`.
+  if (Array.isArray(record?.events)) lists.push(record.events as LoopEventLike[]);
+  if (Array.isArray(record?.timelines)) {
+    for (const timeline of record.timelines) {
+      const events = (timeline as { events?: unknown } | null)?.events;
+      if (Array.isArray(events)) lists.push(events as LoopEventLike[]);
+    }
+  }
+  return lists;
+}
+
+/** The clip's first usable loop_start time, from either shape. */
+function firstLoopStart(animation: unknown, duration: number): number | undefined {
+  for (const events of eventListsOf(animation)) {
+    for (const event of events) {
+      const name = String(event?.name ?? event?.data?.name ?? "");
+      if (name !== "loop_start") continue;
+      const time = Number(event?.time);
+      if (!Number.isFinite(time)) continue;
+      const start = Math.max(0, time);
+      if (duration > 0 && start >= duration) continue;
+      return start;
+    }
+  }
+  return undefined;
+}
+
 /**
  * The first ShinyColors `loop_start` event time (seconds) per animation, read
- * from parsed skeleton data, so an unticked Preanim can skip the intro on the
- * very first play.
+ * statically so an unticked Preanim can skip the intro on the very first play.
+ * Accepts the raw skeleton JSON (animations keyed by name, events straight on
+ * the clip) as well as parsed runtime data (animations list, event timelines)
+ * — pixi-spine builds that don't declare event data top-level drop the marker
+ * from the parsed timelines, but the JSON still has it.
  */
 export function readLoopStarts(skeletonData: unknown): Map<string, number> {
   const starts = new Map<string, number>();
-  const animations = (skeletonData as { animations?: { name?: string; timelines?: unknown[] }[] } | null)
-    ?.animations;
-  for (const animation of animations ?? []) {
-    for (const timeline of animation?.timelines ?? []) {
-      const events = (timeline as { events?: { time?: number; data?: { name?: string } }[] } | null)?.events;
-      if (!Array.isArray(events)) continue;
-      const marker = events.find((event) => event?.data?.name === "loop_start" && Number.isFinite(event.time));
-      if (marker && animation.name) {
-        starts.set(animation.name, Math.max(0, marker.time as number));
-        break;
-      }
-    }
+  const animations = (skeletonData as { animations?: unknown } | null)?.animations;
+  if (!animations) return starts;
+  const entries = Array.isArray(animations)
+    ? animations.map((animation) => ({
+      name: String((animation as { name?: unknown } | null)?.name ?? ""),
+      duration: Number((animation as { duration?: unknown } | null)?.duration ?? 0) || 0,
+      source: animation,
+    }))
+    : Object.entries(animations as Record<string, unknown>).map(([name, source]) => ({
+      name,
+      duration: 0,
+      source,
+    }));
+  for (const entry of entries) {
+    if (!entry.name) continue;
+    const start = firstLoopStart(entry.source, entry.duration);
+    if (start !== undefined) starts.set(entry.name, start);
   }
   return starts;
+}
+
+/**
+ * A loop point that can safely be seeked to: non-negative and before the clip
+ * ends. Anything else (missing, or a value past the duration — which makes a
+ * track complete instantly and read as a freeze) is unusable.
+ */
+export function validLoopStart(start: number | undefined, duration: number): number | undefined {
+  if (start === undefined || !Number.isFinite(start) || start < 0) return undefined;
+  if (duration > 0 && start >= duration) return undefined;
+  return start;
 }
 
 /**

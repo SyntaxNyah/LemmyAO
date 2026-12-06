@@ -203,11 +203,16 @@ export async function loadSpine(options: LoadSpineOptions): Promise<LoadedSpine>
 
   // The ShinyColors `loop_start` marker lives in each clip's event timeline:
   // read it statically so an unticked Preanim can skip the intro on the very
-  // first play (the controller's state listener reconciles it while playing).
+  // first play. The parsed timelines can miss it when the skeleton's event
+  // data isn't declared top-level, so fold in values read from the raw JSON.
+  const loopStarts = readLoopStarts(skeletonData);
+  for (const [name, start] of readLoopStarts(json)) {
+    if (!loopStarts.has(name)) loopStarts.set(name, start);
+  }
   return {
     spine,
     animations: readAnimations(skeletonData),
-    loopStarts: readLoopStarts(skeletonData),
+    loopStarts,
     version,
     fitBounds,
     destroy(): void {

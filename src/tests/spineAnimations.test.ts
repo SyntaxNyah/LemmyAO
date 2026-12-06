@@ -7,6 +7,7 @@ import {
   readLoopStarts,
   resolveAnimation,
   resolveTalkAnimation,
+  validLoopStart,
   type SpineAnimation,
 } from "../spine/animations";
 
@@ -99,10 +100,64 @@ describe("readLoopStarts", () => {
     expect(starts.has("wait")).toBe(false);
   });
 
+  test("reads the raw JSON shape (animations keyed by name, events on the clip)", () => {
+    // This is how the ShinyColors skeleton files store it. pixi-spine builds
+    // that don't declare the event data top-level drop the marker from the
+    // parsed timelines, so the raw JSON has to be read as well.
+    const skeleton = {
+      events: { loop_start: {} },
+      animations: {
+        anger1: { events: [{ time: 0.9, name: "loop_start" }], bones: { root: {} } },
+        wait: { bones: { root: {} } },
+        idle: { events: [{ time: 0.2, name: "relay" }] },
+      },
+    };
+    const starts = readLoopStarts(skeleton);
+    expect(starts.get("anger1")).toBe(0.9);
+    expect(starts.has("wait")).toBe(false);
+    expect(starts.has("idle")).toBe(false);
+  });
+
+  test("ignores a loop_start at or past the clip's end", () => {
+    // A value past the duration would seek the track to its end and complete
+    // it instantly — the freeze Luka diagnosed. Runtime data knows durations.
+    const skeleton = {
+      animations: [
+        { name: "anger1", duration: 2, timelines: [{ events: [{ time: 2.4, data: { name: "loop_start" } }] }] },
+        { name: "dance", duration: 2, timelines: [{ events: [{ time: 2, data: { name: "loop_start" } }] }] },
+        { name: "smile1", duration: 2, timelines: [{ events: [{ time: 0.8, data: { name: "loop_start" } }] }] },
+      ],
+    };
+    const starts = readLoopStarts(skeleton);
+    expect(starts.has("anger1")).toBe(false);
+    expect(starts.has("dance")).toBe(false);
+    expect(starts.get("smile1")).toBe(0.8);
+  });
+
   test("tolerates missing or malformed data", () => {
     expect(readLoopStarts(null).size).toBe(0);
     expect(readLoopStarts({}).size).toBe(0);
     expect(readLoopStarts({ animations: [null, { name: "", timelines: "nope" }] }).size).toBe(0);
+    expect(readLoopStarts({ animations: { bad: "nope" } }).size).toBe(0);
+  });
+});
+
+describe("validLoopStart", () => {
+  test("accepts points inside the clip", () => {
+    expect(validLoopStart(0, 2)).toBe(0);
+    expect(validLoopStart(0.5, 2)).toBe(0.5);
+    expect(validLoopStart(1.999, 2)).toBe(1.999);
+    // Without a known duration (raw JSON merge) the point is trusted.
+    expect(validLoopStart(1.5, 0)).toBe(1.5);
+  });
+
+  test("rejects missing, negative, non-finite and end-of-clip points", () => {
+    expect(validLoopStart(undefined, 2)).toBeUndefined();
+    expect(validLoopStart(-0.5, 2)).toBeUndefined();
+    expect(validLoopStart(Number.NaN, 2)).toBeUndefined();
+    expect(validLoopStart(Number.POSITIVE_INFINITY, 2)).toBeUndefined();
+    expect(validLoopStart(2, 2)).toBeUndefined();
+    expect(validLoopStart(2.4, 2)).toBeUndefined();
   });
 });
 
