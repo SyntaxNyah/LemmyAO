@@ -36,7 +36,7 @@ describe("phone", () => {
     expect(await page.$('.panel[aria-label="Viewport"] #client_inputbox')).not.toBeNull();
     const tabs = await page.$$eval('[role="tab"][data-tab]', (t) => t.map((e) => e.getAttribute("data-tab")));
     expect(tabs).not.toContain("viewport");
-    expect(tabs).toHaveLength(9);
+    expect(tabs).toHaveLength(10);
     expect(await panelsOnSlots(page)).toBe(true);
   });
 

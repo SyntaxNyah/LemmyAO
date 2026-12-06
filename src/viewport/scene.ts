@@ -8,6 +8,7 @@ import { resizeChatbox } from "../dom/resizeChatbox";
 import { DeskModifier, EmoteModifier, Flip, ShoutModifier, Side } from "aolib-ts";
 import { renderGroupPeers, membersFromAdditionalChars } from "./groupRender";
 import { setupCharacterSlot } from "./mmd/applyEmote";
+import { setupSpineCharacterSlot } from "./spine/applyEmote";
 import { charLayer, els } from "./elements";
 import { viewportState } from "./state";
 import { set_side } from "./utils/setSide";
@@ -152,11 +153,12 @@ export const setScene = (chatmsg: ChatMsg) => {
 
 
   const preloaded = chatmsg.preloadedAssets!;
-  // 3D characters render into a Babylon canvas placed in this slot; 2D ones
-  // keep the sprite <img>. setupCharacterSlot tears down the 3D canvas when
-  // the speaker is 2D.
+  // 3D characters render into a Babylon canvas and spine characters into a
+  // PIXI one, both placed in this slot; 2D ones keep the sprite <img>. The
+  // setup calls tear the canvases down when the speaker isn't their format.
   setupCharacterSlot(chatmsg.side, chatmsg.model3d);
-  if (!chatmsg.model3d) {
+  setupSpineCharacterSlot(chatmsg.side, chatmsg.modelSpine);
+  if (!chatmsg.model3d && !chatmsg.modelSpine) {
     // Without a shout the preanim starts on the first tick; showing it now
     // avoids flashing the idle sprite for that tick. With a shout, the idle
     // sprite waits under the bubble so the preanim doesn't start early.

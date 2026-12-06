@@ -147,7 +147,7 @@ const pickedName = computed(() => state.characters[state.self.charId]?.name ?? "
 
 <template>
   <div class="ic-controls">
-    <div v-if="character" class="emotes" role="listbox" aria-label="Emotes">
+    <div v-if="character && !character.live2d" class="emotes" role="listbox" aria-label="Emotes">
       <EmoteTile
         v-for="(emote, i) in character.emotes"
         :key="emote.index"
@@ -157,6 +157,9 @@ const pickedName = computed(() => state.characters[state.self.charId]?.name ?? "
         @select="pickEmote(i)"
       />
     </div>
+    <p v-else-if="character?.live2d" class="emotes-status" role="status" data-live2d-note>
+      Live2D character — pick her costume and animation in the <strong>Live2D</strong> tab. Her sprite buttons are hidden.
+    </p>
     <p v-else-if="state.self.characterLoad === 'loading'" class="emotes-status" role="status">Loading {{ pickedName }}…</p>
     <p v-else-if="state.self.characterLoad === 'failed'" class="emotes-status" role="alert">
       Couldn't load {{ pickedName }}'s emotes.

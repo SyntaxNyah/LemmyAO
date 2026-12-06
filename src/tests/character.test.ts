@@ -36,7 +36,7 @@ describe("emotesFromIni", () => {
 
 describe("selectEmote and setPosition", () => {
   beforeEach(() => {
-    state.self.character = { name: "Phoenix", showname: "Phoenix", side: Side.def, emotes: emotesFromIni(parseCharIni(INI)) };
+    state.self.character = { name: "Phoenix", showname: "Phoenix", side: Side.def, emotes: emotesFromIni(parseCharIni(INI)), model: "", live2d: false };
     state.self.position = "";
     setSetting("disablePreanim", false);
   });

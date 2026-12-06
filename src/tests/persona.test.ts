@@ -1,0 +1,126 @@
+import { describe, expect, test } from "bun:test";
+import {
+  decodePersona,
+  encodePersona,
+  enzaIdFromPath,
+  loadPersona,
+  onePerCategory,
+  overlayCategory,
+  savePersona,
+  type SpinePersona,
+} from "../spine/persona";
+
+const PERSONA: SpinePersona = {
+  enzaId: "1040260010",
+  path: "spine/idols/stand/1040260010/",
+  label: "【broken shout】斑鳩ルカ",
+  body: "smile1",
+  overlays: ["lip_wait", "face_smile"],
+};
+
+class FakeStorage {
+  data = new Map<string, string>();
+  getItem = (key: string): string | null => this.data.get(key) ?? null;
+  setItem = (key: string, value: string): void => void this.data.set(key, value);
+  removeItem = (key: string): void => void this.data.delete(key);
+}
+
+describe("overlay categories", () => {
+  test("face, eye and lip clips are overlays; bodies are not", () => {
+    expect(overlayCategory("face_smile")).toBe("face");
+    expect(overlayCategory("Eye_Left")).toBe("eye");
+    expect(overlayCategory("lip_wait")).toBe("lip");
+    expect(overlayCategory("wait")).toBeNull();
+    expect(overlayCategory("")).toBeNull();
+  });
+
+  test("onePerCategory keeps the first of each category", () => {
+    expect(onePerCategory(["lip_smile", "lip_wait", "eye_left", "smile1", "face_sad"])).toEqual([
+      "lip_smile",
+      "eye_left",
+      "face_sad",
+    ]);
+  });
+});
+
+describe("encodePersona / decodePersona", () => {
+  test("the exact costume path and animation round-trip through the emote field", () => {
+    const encoded = encodePersona(PERSONA);
+    expect(encoded).toBe("sc:spine/idols/stand/1040260010/:smile1+lip_wait+face_smile");
+    expect(decodePersona(encoded)).toEqual({
+      enzaId: "1040260010",
+      path: "spine/idols/stand/1040260010/",
+      body: "smile1",
+      overlays: ["lip_wait", "face_smile"],
+    });
+  });
+
+  test("the costume type is preserved (stand_costume vs stand)", () => {
+    const costume = { ...PERSONA, path: "spine/idols/stand_costume/1040260010/" };
+    expect(encodePersona(costume)).toContain("sc:spine/idols/stand_costume/1040260010/:");
+    expect(decodePersona(encodePersona(costume))?.path).toBe("spine/idols/stand_costume/1040260010/");
+  });
+
+  test("only face/eye/lip clips survive as overlays, one per category", () => {
+    const encoded = encodePersona({ ...PERSONA, overlays: ["smile2", "lip_anger", "lip_wait", "not valid!"] });
+    expect(encoded).toBe("sc:spine/idols/stand/1040260010/:smile1+lip_anger");
+    expect(decodePersona("sc:spine/idols/stand/1040260010/:wait+smile2+eye_left+eye_right")?.overlays).toEqual([
+      "eye_left",
+    ]);
+  });
+
+  test("a missing body defaults to wait", () => {
+    expect(encodePersona({ ...PERSONA, body: "" })).toBe("sc:spine/idols/stand/1040260010/:wait+lip_wait+face_smile");
+    expect(decodePersona("sc:spine/idols/stand/1040260010/:")?.body).toBe("wait");
+  });
+
+  test("anything that isn't a persona decodes to null", () => {
+    expect(decodePersona("normal")).toBeNull();
+    expect(decodePersona("sc:")).toBeNull();
+    expect(decodePersona("sc:luca:wait")).toBeNull();
+    expect(decodePersona("sc:spine/idols/stand/:wait")).toBeNull();
+    expect(decodePersona("sc:../etc/:wait")).toBeNull();
+    expect(decodePersona(null)).toBeNull();
+  });
+});
+
+describe("enzaIdFromPath", () => {
+  test("takes the trailing costume ID", () => {
+    expect(enzaIdFromPath("spine/idols/stand/1040260010/")).toBe("1040260010");
+    expect(enzaIdFromPath("spine/idols/stand/1040260010")).toBe("1040260010");
+  });
+
+  test("rejects paths without one", () => {
+    expect(enzaIdFromPath("spine/idols/stand/")).toBeNull();
+    expect(enzaIdFromPath("")).toBeNull();
+  });
+});
+
+describe("persona storage", () => {
+  test("saves per character and clears with null", () => {
+    const storage = new FakeStorage();
+    savePersona("Luca", PERSONA, storage);
+    expect(loadPersona("luca", storage)).toEqual(PERSONA);
+    expect(loadPersona("Phoenix", storage)).toBeNull();
+    savePersona("Luca", null, storage);
+    expect(loadPersona("Luca", storage)).toBeNull();
+  });
+
+  test("drops malformed entries and junk json", () => {
+    const storage = new FakeStorage();
+    storage.setItem("live2dPersonas", "not json");
+    expect(loadPersona("Luca", storage)).toBeNull();
+    storage.setItem(
+      "live2dPersonas",
+      JSON.stringify({ luca: { enzaId: "1040260010" }, ok: PERSONA }),
+    );
+    expect(loadPersona("Luca", storage)).toBeNull();
+    expect(loadPersona("ok", storage)).toEqual(PERSONA);
+  });
+
+  test("without storage it is a silent no-op", () => {
+    expect(loadPersona("Luca", null)).toBeNull();
+    savePersona("Luca", PERSONA, null);
+  });
+});
+

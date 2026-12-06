@@ -1,0 +1,166 @@
+# Spine characters
+
+LemmyAO can render 2D skeletal (Spine) characters instead of sprite sets.
+Characters are drawn with [pixi-spine](https://github.com/pixijs-userland/spine)
+on a PIXI canvas that replaces the sprite `<img>` in the courtroom, and the
+runtime is **only downloaded when a spine character actually speaks** — 2D
+sessions never pay for it.
+
+The pipeline is separate from the Babylon/MMD one (see [MMD.md](MMD.md)):
+a `model` ending in `.json` is a spine skeleton, `.pmx` stays MMD.
+
+## Making a character
+
+A spine character is a normal AO character folder plus three files:
+
+```
+characters/luca/
+  char.ini
+  data.json    ← the skeleton (Spine JSON export)
+  data.atlas   ← the atlas (same stem as the JSON)
+  data.png     ← the atlas page texture (name it whatever the atlas lists)
+  (a)normal.png …  ← sprites still needed for the character select icon,
+                     pair partners and other players who don't run spine
+```
+
+Export from Spine as **JSON** (not binary `.skel`). Versions 3.6 through 4.1
+are supported; 4.2+ is not yet. Multi-page atlases work — every page listed
+in `data.atlas` is fetched relative to the atlas file.
+
+Declare it in `char.ini`:
+
+```ini
+[Options]
+name = Luca
+showname = Luca
+side = def
+blips = female
+model = data.json
+```
+
+### How animations map
+
+| What | Where it comes from |
+| --- | --- |
+| Emote loop | The emote's `anim` name, e.g. `anim = normal` → animation `normal`. Falls back to `wait`, then the first animation. |
+| Preanim | The emote's `preanim` name, played once. Its authored duration becomes the delay before talking starts. Only an exact match counts — a missing preanim is simply skipped. |
+| Talking | The first animation named `talk`, `talking`, `lip_wait` or `mouth`, looped on a second track while the text types. No such animation → the emote loop just keeps playing. |
+| Skin | `normal` if the skeleton has it, else `default`, else the first skin. |
+
+Names are matched case-insensitively (`Lip_Wait` = `lip_wait`), and legacy
+stems with an extension (`normal.png`) are reduced to their stem first.
+
+### Block-format example
+
+The block format gives every emote its own file names:
+
+```ini
+[emote normal]
+anim = wait
+[emote smile]
+anim = smile1
+preanim = arm_down
+```
+
+With the sample ShinyColors-style skeletons that ships `wait`, `smile1`,
+`arm_down`, `lip_wait`, the first emote loops `wait`, the second plays
+`arm_down` once and then loops `smile1`; both get the `lip_wait` talking
+layer.
+
+### Assets and CORS
+
+The skeleton, atlas and textures are read with `fetch`, so the asset host
+must allow cross-origin reads for the client's origin (same requirement as
+MMD models and APNG preanims). Sprites are loaded as images and are more
+forgiving.
+
+## The Live2D tab (streamed ShinyColors costumes)
+
+Characters work two ways, and both stay supported:
+
+1. **Self-hosted files** — `model = data.json` with `data.json`/`data.atlas`/
+   the texture in the character folder (see above). Nothing leaves your host.
+2. **Streamed from the ShinyColors database** — the client resolves the
+   costume through the dress-list API (cached) and streams the files through
+   the same `/shinycolors/` proxy:
+
+```ini
+[Options]
+; the exact costume (enza ID):
+model = shinycolors:1040260010
+
+; …or the idol's first stand costume:
+; model = shinycolors:26
+
+; …or a costume folder directly (no dress-list call):
+; model = shinycolors:spine/idols/stand_costume/1040260010/
+```
+
+For a streamed character the sprite emote grid is replaced by a note
+pointing at the **Live2D tab** (next to Chatlog). The flow there:
+
+1. pick an idol from the menu — shown as `nick/name` (e.g. `luca/斑鳩ルカ`,
+   from `/spine/idollist`; translated names aren't in the API yet). When the
+   joined character's name matches an idol's nickname (or its char.ini model
+   points at one), the idol is preselected and her costumes load
+   automatically — selecting a character lands you straight on her costume
+   list,
+2. pick a costume — the exact variant folder is what plays everywhere, even
+   when several variants (`stand` vs `stand_costume`) share a costume ID,
+3. pick **one body animation** (`wait`, `smile1`, …) and optionally **one
+   overlay per category** — `face_*`, `eye_*` and `lip_*` are separate radio
+   groups; they merge cleanly with the body,
+4. the preview follows your picks; `wait` stays the idle state.
+
+Body clips that carry the ShinyColors `loop_start` event follow the sender's
+**Preanim** checkbox in the IC options: ticked, the intro plays and the clip
+then keeps looping from the loop point; unticked, it starts straight at the
+loop point. The loop point is read from the skeleton data itself, so it works
+from the very first play. Clips without the event (skill gestures) play once
+and **hold their last frame** — they are meant to be seen briefly.
+
+The choice is saved per character (in your browser) and rides in every
+message's emote field as `sc:<costume path>:<body>+<overlays>`. Every
+Live2D-capable client resolves that exact folder (cache-first through the
+ShinyColors proxy) and plays the animation mix; clients without support only
+see the sprite name and show the missing sprite ("missingno"). The buttons in
+the tab update the preview immediately, and **Use sprites** clears the
+choice.
+
+## ShinyColors costume viewer
+
+Settings → **Spine viewer** previews any ShinyColors costume without
+touching a server:
+
+1. Enter an idol ID (e.g. `26`) and press **Load** — the dress list comes
+   from `api.shinycolors.moe`.
+2. Pick a costume variant (**Stand**, **Chibi**, **Stand costume**, …).
+3. The viewer parses the skeleton's animation list automatically and shows a
+   checkbox per animation; `wait` starts checked, exactly like
+   [spine.shinycolors.moe](https://spine.shinycolors.moe/).
+
+Every response (dress list, `data.json`, `data.atlas`, page textures) is kept
+in the browser's Cache API (`lemmyao-spine-v1`), so the hosts are asked once
+per costume. **Clear cache** drops everything — use it when a new costume
+ships.
+
+### Deployment: the `/shinycolors/` proxy
+
+`cf-static.shinycolors.moe` serves the costume files **without CORS headers**,
+so the client fetches them through a same-origin proxy path:
+
+- the Vite dev server and `bun run server` proxy `/shinycolors/*` to
+  `https://cf-static.shinycolors.moe/*` automatically;
+- a production deployment needs the same route, e.g. for nginx:
+
+```nginx
+location /shinycolors/ {
+    proxy_pass https://cf-static.shinycolors.moe/;
+    proxy_set_header Host cf-static.shinycolors.moe;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+}
+```
+
+Without the proxy the viewer reports a load error; the rest of the client is
+unaffected. The dress-list API itself (`api.shinycolors.moe`) is CORS-enabled
+and is called directly.

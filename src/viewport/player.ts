@@ -3,6 +3,7 @@ import { state } from "../core/state";
 import { evidenceUrl } from "../core/evidence";
 import setEmoteFromUrl from "../client/setEmoteFromUrl";
 import { applyCharacterEmote } from "./mmd/applyEmote";
+import { applySpineEmote } from "./spine/applyEmote";
 import { set_side } from "./utils/setSide";
 import { cancelScheduled, schedule, syncedStart } from "./audio";
 import type { ChatMsg } from "./interfaces/ChatMsg";
@@ -90,6 +91,7 @@ function apply(e: TimelineEvent, chatmsg: ChatMsg) {
       if ((chatmsg.preanimdelay ?? 0) > 0) {
         hideShout();
         applyCharacterEmote("preanim", assets.preanimUrl, false, chatmsg.side);
+        applySpineEmote("preanim", false, chatmsg.side);
       }
       charLayer(chatmsg.side, true).container.style.opacity = chatmsg.paired_name ? "1" : "0";
       break;
@@ -108,6 +110,7 @@ function apply(e: TimelineEvent, chatmsg: ChatMsg) {
         charLayer(chatmsg.side, true).container.style.opacity = "1";
       }
       applyCharacterEmote("talking", assets.talkingUrl, false, chatmsg.side);
+      applySpineEmote("talking", false, chatmsg.side);
       charLayer(chatmsg.side).container.style.opacity = "1";
       showChatbox(chatmsg);
       break;
@@ -129,6 +132,7 @@ function apply(e: TimelineEvent, chatmsg: ChatMsg) {
     case "idle":
       hideShout();
       applyCharacterEmote("idle", assets.idleUrl, false, chatmsg.side);
+      applySpineEmote("idle", false, chatmsg.side);
       charLayer(chatmsg.side).container.style.opacity = "1";
       els.chatWaiting.style.opacity = "1";
       viewportState.animating = false;

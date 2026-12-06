@@ -1,0 +1,247 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Browser, Page } from "puppeteer";
+import { png, spineSkeleton, SPINE_ATLAS } from "./assets";
+import { joinAs, launch, openClient, say, settle, startServer, wires, type Server } from "./harness";
+
+let server: Server;
+let browser: Browser;
+
+// PIXI needs a WebGL context; headless Chrome draws it with SwiftShader.
+const WEBGL_ARGS = ["--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"];
+
+const DRESS_API = "https://api.shinycolors.moe/spine/dresslist?idolId=26";
+const IDOLLIST_API = "https://api.shinycolors.moe/spine/idollist";
+const STAND_PATH = "spine/idols/stand/1040260010/";
+const CB_PATH = "spine/idols/cb/1040260010/";
+
+const DRESSLIST = [
+  {
+    exist: true,
+    assets: {
+      idols: [
+        { path: CB_PATH, type: "cb" },
+        { path: STAND_PATH, type: "stand" },
+      ],
+    },
+    idolId: 26,
+    dressName: "Test Idol",
+    enzaId: "1040260010",
+    dressType: "P_SSR",
+  },
+];
+
+/** Stubs for the dress API and every costume file, keyed by exact URL. */
+function costumeStubs(): Record<string, unknown> {
+  const stubs: Record<string, unknown> = {
+    [DRESS_API]: DRESSLIST,
+    [IDOLLIST_API]: [{ idolId: 26, idolName: "Test Idol", nickName: "phoenix" }],
+  };
+  for (const path of [STAND_PATH, CB_PATH]) {
+    const base = `${server.url}/shinycolors/${path}`;
+    stubs[`${base}data.json`] = spineSkeleton();
+    stubs[`${base}data.atlas`] = SPINE_ATLAS;
+    stubs[`${base}data.png`] = png([200, 80, 80]);
+  }
+  return stubs;
+}
+
+/** The courtroom test character; `model` picks local files or the API stream. */
+function spineCharacterStubs(model = "data.json"): Record<string, unknown> {
+  const base = `${server.url}/characters/spinetest/`;
+  return {
+    ...costumeStubs(),
+    [`${base}char.ini`]:
+      `[Options]\nname = SpineTest\nshowname = SpineTest\nside = def\nblips = male\nmodel = ${model}\n\n[Emotions]\nnumber = 2\n1 = Normal#-#normal#0#1\n2 = Wait#wait#wait#1#1\n`,
+    [`${base}(a)normal.png`]: png([0, 200, 0]),
+    [`${base}(b)normal.png`]: png([0, 0, 200]),
+    [`${base}wait.apng`]: png([0, 150, 150]),
+    [`${base}data.json`]: spineSkeleton(),
+    [`${base}data.atlas`]: SPINE_ATLAS,
+    [`${base}data.png`]: png([200, 80, 80]),
+  };
+}
+
+/** Collects every request URL containing `part`, live. */
+function requestLog(page: Page, part: string): string[] {
+  const urls: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes(part)) urls.push(request.url());
+  });
+  return urls;
+}
+
+const openSettings = async (page: Page) => {
+  await page.$eval('[data-tab="settings"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
+  await page.click('[data-tab="settings"]');
+};
+
+/** Surfaces page errors and spine loader warnings in the test output. */
+function watchPage(page: Page) {
+  page.on("console", (message) => {
+    const text = message.text();
+    if (message.type() === "error" || text.toLowerCase().includes("spine")) {
+      console.log(`[page:${message.type()}] ${text}`);
+    }
+  });
+  page.on("pageerror", (error: unknown) =>
+    console.log("[pageerror]", error instanceof Error ? error.message : String(error)),
+  );
+}
+
+describe("spine costumes", () => {
+  beforeAll(async () => {
+    server = await startServer();
+    browser = await launch(WEBGL_ARGS);
+  });
+
+  afterAll(async () => {
+    await browser?.close();
+    server?.stop();
+  });
+
+  test("the settings viewer loads a dress list, previews a costume, and serves repeats from the cache", async () => {
+    const page = await openClient(browser, server, { stubs: costumeStubs() });
+    watchPage(page);
+    const apiHits = requestLog(page, "dresslist?idolId=26");
+    const costumeHits = requestLog(page, "1040260010");
+    await joinAs(page, "Phoenix");
+    await openSettings(page);
+
+    await page.type("[data-spine-idol]", "26");
+    await page.click("[data-spine-load]");
+    await page.waitForFunction(() => document.querySelectorAll("[data-spine-costume]").length === 2);
+    expect(apiHits.length).toBe(1);
+    expect(costumeHits.length).toBe(0);
+
+    // Asking for the same idol again is answered from the local cache.
+    await page.click("[data-spine-load]");
+    await settle(300);
+    expect(apiHits.length).toBe(1);
+
+    // Picking a costume downloads its three files exactly once.
+    await page.click('[data-spine-costume="stand"]');
+    try {
+      await page.waitForSelector("[data-spine-animations] .check", { timeout: 45000 });
+    } catch (error) {
+      const status = await page
+        .$eval("[data-spine-status]", (el) => el.textContent?.trim())
+        .catch(() => "(no status)");
+      throw new Error(`The spine preview did not load (status: ${status}): ${(error as Error).message}`);
+    }
+    expect(costumeHits.length).toBe(3);
+    const names = await page.$$eval("[data-spine-animations] .check", (labels) =>
+      labels.map((label) => label.textContent?.trim()),
+    );
+    expect(names).toEqual(["wait", "talk", "lip_wait", "face_smile", "dance", "skill1"]);
+    // Like the source viewer: `wait` starts checked (and playing).
+    expect(
+      await page.$eval("[data-spine-animations] .check input", (box) => (box as HTMLInputElement).checked),
+    ).toBe(true);
+    expect(await page.$eval("[data-spine-status]", (el) => el.textContent)).toContain("animations");
+
+    // Re-picking the same costume never touches the host again.
+    await page.click('[data-spine-costume="stand"]');
+    await settle(300);
+    expect(costumeHits.length).toBe(3);
+
+    // Clear cache: the same costume starts a fresh download.
+    await page.click("[data-spine-clear]");
+    await page.waitForFunction(() => !document.querySelector("[data-spine-preview]"));
+    await page.click('[data-spine-costume="stand"]');
+    await page.waitForSelector("[data-spine-animations] .check");
+    expect(costumeHits.length).toBe(6);
+  }, 90000);
+
+  test("courtroom spine characters render on their own canvas", async () => {
+    const page = await openClient(browser, server, { stubs: spineCharacterStubs() });
+    watchPage(page);
+    await joinAs(page, "SpineTest");
+    await say(page, "Objection!");
+    await page.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
+    const size = await page.$eval("#client_def_char > canvas.client_char_spine", (canvas) => {
+      const element = canvas as HTMLCanvasElement;
+      return { width: element.clientWidth, height: element.clientHeight };
+    });
+    expect(size.width).toBeGreaterThan(0);
+    expect(size.height).toBeGreaterThan(0);
+    // The sprite behind the canvas is blanked so it can't peek through.
+    await page.waitForFunction(() => {
+      const img = document.querySelector("#client_def_char > img") as HTMLImageElement | null;
+      return !!img && img.src.startsWith("data:");
+    });
+  }, 90000);
+
+  test("characters can stream their costume from the ShinyColors API", async () => {
+    const page = await openClient(browser, server, {
+      stubs: spineCharacterStubs("shinycolors:1040260010"),
+    });
+    watchPage(page);
+    const costumeHits = requestLog(page, "1040260010");
+    await joinAs(page, "SpineTest");
+    // A live2d-model character hides the sprite grid and points at the tab.
+    expect(await page.$(".emotes")).toBeNull();
+    expect(await page.$("[data-live2d-note]")).not.toBeNull();
+    await say(page, "Objection!");
+    await page.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
+    // The dress list resolved the costume and streamed its three data files.
+    expect(costumeHits).toHaveLength(3);
+  }, 90000);
+
+  test("the Live2D tab turns a normal character into a streamed costume", async () => {
+    const page = await openClient(browser, server, { stubs: costumeStubs() });
+    watchPage(page);
+    await joinAs(page, "Phoenix");
+    // Normal characters keep their sprite grid until a persona is picked.
+    expect(await page.$(".emotes .tile")).not.toBeNull();
+    await page.$eval('[data-tab="live2d"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
+    await page.click('[data-tab="live2d"]');
+    // The idol menu offers names from the roster API (nick/name), and the
+    // joined character's name auto-matches an idol: her costumes show without
+    // any extra click.
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("[data-live2d-idol] option")].some((option) =>
+        option.textContent?.includes("phoenix/Test Idol"),
+      ),
+    );
+    await page.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length === 2);
+    expect(await page.$eval("[data-live2d-idol]", (el) => (el as HTMLSelectElement).value)).toBe("26");
+    await page.click('[data-live2d-costume="stand"]');
+    await page.waitForSelector('[data-live2d-body="talk"]');
+    // One body animation, plus a lip_ overlay that merges with it.
+    await page.click('[data-live2d-body="talk"]');
+    const overlay = await page.$('[data-live2d-overlay="lip_wait"]');
+    expect(overlay).not.toBeNull();
+    await overlay!.click();
+    await say(page, "Objection!");
+    await page.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
+    // Every supporting client learns the exact costume path and animation.
+    const wire = wires(page).find(
+      (line) => line.startsWith("C: MS#") && line.includes("sc:spine/idols/stand/1040260010/:talk+lip_wait"),
+    );
+    expect(wire).toBeDefined();
+
+    // "Use sprites" must not brick the tab: the same panel keeps working.
+    await page.click("[data-live2d-clear]");
+    await page.waitForFunction(() =>
+      document.querySelector("[data-live2d-current]")?.textContent?.toLowerCase().includes("no costume picked"),
+    );
+    await page.click('[data-live2d-costume="stand"]');
+    await page.waitForSelector('[data-live2d-body="talk"]');
+    await page.click('[data-live2d-body="talk"]');
+    expect(await page.$eval("[data-live2d-current]", (el) => el.textContent)).toContain("talk");
+
+    // A clip with a loop_start event keeps looping its authored segment after
+    // the intro instead of snapping to the wait idle.
+    await page.click('[data-live2d-body="dance"]');
+    await settle(2400); // past the clip's end
+    expect(await page.$eval("[data-live2d-current]", (el) => el.textContent)).toContain("dance");
+    expect(await page.$(".live2d canvas")).not.toBeNull();
+
+    // A skill clip has no loop_start: it plays once and holds its last frame
+    // (no loop back to wait).
+    await page.click('[data-live2d-body="skill1"]');
+    await settle(1400); // past the clip's end
+    expect(await page.$eval("[data-live2d-current]", (el) => el.textContent)).toContain("skill1");
+    expect(await page.$(".live2d canvas")).not.toBeNull();
+  }, 90000);
+});

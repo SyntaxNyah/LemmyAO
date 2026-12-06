@@ -64,7 +64,7 @@ describe("panel layout", () => {
 
   test("reordering inside a group lands where it was dropped", () => {
     const l = moveTab(defaultLayout(), "log", SIDE, 3);
-    expect(allGroups(l)[2].group.tabs.slice(0, 3)).toEqual(["ooc", "areas", "log"]);
+    expect(allGroups(l)[2].group.tabs.slice(0, 4)).toEqual(["live2d", "ooc", "log", "areas"]);
   });
 
   test("splitting beside a stacked group divides only that group", () => {

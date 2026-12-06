@@ -56,8 +56,9 @@ const TYPES: Record<string, string> = {
   ".opus": "audio/wav",
   ".ini": "text/plain",
   ".json": "application/json",
+  ".atlas": "text/plain; charset=utf-8",
 };
-const ASSET_PATH = /^\/((characters|sounds|misc|background|themes|evidence)\/|evidence\.json$)/;
+const ASSET_PATH = /^\/((characters|sounds|misc|background|themes|evidence|shinycolors)\/|evidence\.json$)/;
 
 export interface Server {
   url: string;
@@ -82,7 +83,11 @@ export async function startServer(): Promise<Server> {
   return { url: out.match(/demo server on (\S+)/)![1], stop: () => proc.kill() };
 }
 
-export const launch = () => puppeteer.launch({ headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
+export const launch = (extraArgs: string[] = []) =>
+  puppeteer.launch({
+    headless: true,
+    args: ["--autoplay-policy=no-user-gesture-required", ...extraArgs],
+  });
 
 export interface Recording {
   /** [time, what]: "shout block|none", "sprite <file>", "text <length>". */
@@ -100,7 +105,7 @@ export interface PageOptions {
   viewport?: Viewport;
   /** localStorage entries set before the page first loads. */
   storage?: Record<string, string>;
-  /** Fixed responses by exact URL (strings as-is, anything else as JSON), e.g. for the master server list. */
+  /** Fixed responses by exact URL (strings as-is, Buffers binary, anything else as JSON), e.g. for the master server list. */
   stubs?: Record<string, unknown>;
 }
 
@@ -123,6 +128,14 @@ export async function openPage(browser: Browser, server: Server, options: PageOp
   page.on("request", async (req) => {
     const stub = options.stubs?.[req.url()];
     if (stub !== undefined) {
+      if (stub instanceof Uint8Array) {
+        return req.respond({
+          status: 200,
+          contentType: "application/octet-stream",
+          headers: { "access-control-allow-origin": "*" },
+          body: Buffer.from(stub),
+        });
+      }
       const text = typeof stub === "string";
       return req.respond({
         status: 200,
@@ -187,7 +200,11 @@ export async function openClient(browser: Browser, server: Server, options: Page
 export async function joinAs(page: Page, name: string) {
   await page.waitForSelector(".sheet .tile .pick");
   await page.evaluate((n) => ([...document.querySelectorAll(".sheet .tile .pick")].find((e) => e.textContent?.includes(n)) as HTMLElement).click(), name);
-  await page.waitForFunction(() => document.querySelectorAll(".emotes .tile").length === 2, { timeout: 15000 });
+  // Live2D-model characters hide the sprite grid and show a note instead.
+  await page.waitForFunction(
+    () => document.querySelectorAll(".emotes .tile").length === 2 || !!document.querySelector("[data-live2d-note]"),
+    { timeout: 15000 },
+  );
   await page.evaluate(() => {
     const rec = (window as unknown as { __rec: Recording }).__rec;
     const log = (what: string) => rec.visuals.push([performance.now(), what]);
@@ -206,7 +223,9 @@ export async function joinAs(page: Page, name: string) {
 
 /** Sends an IC message through the UI. */
 export async function say(page: Page, text: string, options: { emote?: number; shout?: string } = {}) {
-  await (await page.$$(".emotes .tile"))[options.emote ?? 0].click();
+  // Live2D characters hide the sprite emote grid; the draft already has an emote.
+  const tiles = await page.$$(".emotes .tile");
+  if (tiles.length > 0) await tiles[Math.min(options.emote ?? 0, tiles.length - 1)].click();
   await page.evaluate((shout) => {
     const select = [...document.querySelectorAll(".field")].find((f) => f.textContent?.includes("Shout"))!.querySelector("select")!;
     select.value = shout;

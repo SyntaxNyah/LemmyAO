@@ -1,0 +1,229 @@
+/**
+ * PIXI + pixi-spine loading shared by courtroom characters and the Settings
+ * viewer.
+ *
+ * This module statically imports PIXI, so it is only ever reached through a
+ * dynamic import: a session that never sees a spine character (and never opens
+ * the viewer) never downloads it. The skeleton JSON, atlas and page textures
+ * are fetched manually (cache-first) and parsed with the runtime that matches
+ * the skeleton's version, which keeps every response under our own caching.
+ */
+
+import { Application, BaseTexture } from "pixi.js";
+import { Spine, TextureAtlas } from "pixi-spine";
+import * as spine37 from "@pixi-spine/runtime-3.7";
+import * as spine38 from "@pixi-spine/runtime-3.8";
+import * as spine41 from "@pixi-spine/runtime-4.1";
+
+import { cachedFetch, type SpineFetchOptions } from "./caching";
+import { readAnimations, readLoopStarts, type SpineAnimation } from "./animations";
+import { spineRuntimeVersion, type SpineRuntimeVersion } from "./spine-files";
+
+// The three runtime packages share one API surface but not one type identity.
+interface SpineParserModule {
+  AtlasAttachmentLoader: new (atlas: TextureAtlas) => unknown;
+  SkeletonJson: new (loader: unknown, scale?: number) => {
+    readSkeletonData(json: unknown): unknown;
+  };
+}
+
+const RUNTIMES: Record<SpineRuntimeVersion, SpineParserModule> = {
+  "3.7": spine37 as unknown as SpineParserModule,
+  "3.8": spine38 as unknown as SpineParserModule,
+  "4.1": spine41 as unknown as SpineParserModule,
+};
+
+type Fetcher = (url: string) => Promise<Response>;
+
+/** A transparent PIXI application on a canvas we own. */
+export interface SpineScene {
+  app: Application;
+  canvas: HTMLCanvasElement;
+  resize(width: number, height: number): void;
+  destroy(): void;
+}
+
+/** Creates the PIXI application (throws when WebGL is unavailable). */
+export function createSpineScene(canvas: HTMLCanvasElement): SpineScene {
+  const app = new Application({
+    view: canvas,
+    backgroundAlpha: 0,
+    antialias: true,
+    width: Math.max(1, canvas.clientWidth || canvas.width),
+    height: Math.max(1, canvas.clientHeight || canvas.height),
+    // Render at device pixels for crispness; the stylesheet keeps the CSS size.
+    resolution: Math.min(2, Math.max(1, window.devicePixelRatio || 1)),
+    autoDensity: false,
+  });
+  return {
+    app,
+    canvas,
+    resize(width: number, height: number): void {
+      app.renderer.resize(Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height)));
+    },
+    destroy(): void {
+      // The canvas stays ours; the stage's textures are the loaded skeleton's.
+      app.destroy(false, { children: true });
+    },
+  };
+}
+
+export interface LoadSpineOptions {
+  jsonUrl: string;
+  atlasUrl: string;
+  /** Response fetcher; defaults to the shared cache-first one. */
+  fetch?: Fetcher;
+  /** Cache storage override (tests pass null to stay off the Cache API). */
+  cacheStorage?: SpineFetchOptions["cacheStorage"];
+}
+
+export interface LoadedSpine {
+  spine: Spine;
+  animations: SpineAnimation[];
+  /** First `loop_start` event time (seconds) per animation, learned while playing. */
+  loopStarts: Map<string, number>;
+  /** The skeleton's `skeleton.spine` version string ("" when missing). */
+  version: string;
+  destroy(): void;
+}
+
+/** Resolves a page image name against the atlas URL (which may be relative). */
+function pageUrl(pageName: string, atlasUrl: string): string {
+  try {
+    return new URL(pageName, new URL(atlasUrl, document.baseURI)).href;
+  } catch {
+    return pageName;
+  }
+}
+
+async function loadBaseTexture(blob: Blob): Promise<BaseTexture> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    if (typeof image.decode === "function") {
+      await image.decode();
+    } else {
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error("The spine page image failed to decode."));
+      });
+    }
+    return BaseTexture.from(image);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Loads an atlas and its page textures. Every page comes through the fetcher
+ * (the Cache API in the viewer), so a cached costume never touches the host.
+ */
+async function loadAtlas(atlasText: string, atlasUrl: string, fetcher: Fetcher): Promise<TextureAtlas> {
+  return new Promise((resolve, reject) => {
+    new TextureAtlas(
+      atlasText,
+      (pageName: string, callback: (texture: BaseTexture | null) => void) => {
+        const url = pageUrl(pageName, atlasUrl);
+        fetcher(url)
+          .then((response) => {
+            if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+            return response.blob();
+          })
+          .then(loadBaseTexture)
+          .then((texture) => callback(texture))
+          .catch((error) => {
+            console.warn(`spine: could not load ${url}`, error);
+            callback(null);
+          });
+      },
+      (atlas: TextureAtlas | null) => {
+        if (!atlas || atlas.pages.length === 0) {
+          reject(new Error("The spine atlas has no loadable textures."));
+          return;
+        }
+        resolve(atlas);
+      },
+    );
+  });
+}
+
+/** Loads and parses a skeleton (+atlas+textures) into a drawable Spine. */
+export async function loadSpine(options: LoadSpineOptions): Promise<LoadedSpine> {
+  const fetcher: Fetcher =
+    options.fetch ?? ((url: string) => cachedFetch(url, { cacheStorage: options.cacheStorage }));
+
+  const [jsonResponse, atlasResponse] = await Promise.all([
+    fetcher(options.jsonUrl),
+    fetcher(options.atlasUrl),
+  ]);
+  if (!jsonResponse.ok) {
+    throw new Error(`Could not load ${options.jsonUrl} (HTTP ${jsonResponse.status}).`);
+  }
+  if (!atlasResponse.ok) {
+    throw new Error(`Could not load ${options.atlasUrl} (HTTP ${atlasResponse.status}).`);
+  }
+
+  const json = await jsonResponse.json();
+  const version = String((json as { skeleton?: { spine?: unknown } } | null)?.skeleton?.spine ?? "");
+  const runtime = RUNTIMES[spineRuntimeVersion(version) ?? "3.7"];
+  const atlas = await loadAtlas(await atlasResponse.text(), options.atlasUrl, fetcher);
+
+  const parser = new runtime.SkeletonJson(new runtime.AtlasAttachmentLoader(atlas));
+  const skeletonData = parser.readSkeletonData(json);
+  const spine = new Spine(skeletonData as never);
+  spine.autoUpdate = true;
+
+  // The ShinyColors `loop_start` marker lives in each clip's event timeline:
+  // read it statically so an unticked Preanim can skip the intro on the very
+  // first play (the controller's state listener reconciles it while playing).
+  return {
+    spine,
+    animations: readAnimations(skeletonData),
+    loopStarts: readLoopStarts(skeletonData),
+    version,
+    destroy(): void {
+      spine.destroy({ children: true });
+      atlas.dispose();
+    },
+  };
+}
+
+/** Applies the skeleton's normal/default skin when it has one. */
+export function applyDefaultSkin(spine: Spine): void {
+  const data = (spine.skeleton as { data?: { skins?: { name?: unknown }[] } } | undefined)?.data;
+  const skeleton = spine.skeleton as unknown as { setSkinByName?: (name: string) => void };
+  if (!skeleton || typeof skeleton.setSkinByName !== "function") return;
+  const names = (data?.skins ?? []).map((skin) => String(skin?.name ?? ""));
+  const skin =
+    names.find((name) => name.toLowerCase() === "normal") ??
+    names.find((name) => name.toLowerCase() === "default") ??
+    names[0];
+  if (!skin) return;
+  try {
+    skeleton.setSkinByName(skin);
+  } catch {
+    // A skeleton with odd skin data still renders in its setup pose.
+  }
+}
+
+/** Scales and centers a skeleton inside a viewport. */
+export function fitSpine(spine: Spine, width: number, height: number, margin = 0.92): void {
+  // Apply the current state so the bounds reflect the current pose, not the
+  // bind pose the skeleton is constructed in.
+  (spine as unknown as { update?: (dt: number) => void }).update?.(0);
+  spine.position.set(0, 0);
+  spine.scale.set(1);
+  const bounds = spine.getLocalBounds();
+  const skeleton = spine.spineData as { width?: number; height?: number } | undefined;
+  const w = bounds.width > 0 ? bounds.width : Math.max(1, skeleton?.width ?? 1);
+  const h = bounds.height > 0 ? bounds.height : Math.max(1, skeleton?.height ?? 1);
+  const scale = Math.min(width / w, height / h) * margin;
+  if (!Number.isFinite(scale) || scale <= 0) return;
+  spine.scale.set(scale);
+  spine.position.set(
+    (width - w * scale) / 2 - bounds.x * scale,
+    (height - h * scale) / 2 - bounds.y * scale,
+  );
+}
+

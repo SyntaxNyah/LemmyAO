@@ -33,7 +33,7 @@ afterAll(async () => {
   server?.stop();
 });
 
-const SIDE = ["log", "ooc", "areas", "music", "players", "background", "evidence", "settings"];
+const SIDE = ["log", "live2d", "ooc", "areas", "music", "players", "background", "evidence", "settings"];
 const without = (...tabs: string[]) => SIDE.filter((t) => !tabs.includes(t));
 const LEFT = { column: [["viewport"], ["emotes"]] };
 const slot = (key: string) => `.slot[data-drop-slot="${key}"]`;

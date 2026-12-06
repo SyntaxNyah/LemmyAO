@@ -87,3 +87,45 @@ export function wav(ms: number, hz = 880) {
   for (let i = 0; i < samples; i++) out.writeInt16LE(Math.round(Math.sin((2 * Math.PI * hz * i) / rate) * 8000), 44 + i * 2);
   return out;
 }
+
+/**
+ * A minimal spine 3.8 skeleton: one 100x100 region named `body` and the
+ * `wait`/`talk` animations the courtroom maps an emote and speech onto.
+ */
+export function spineSkeleton() {
+  return JSON.stringify({
+    skeleton: { hash: "lemmyao-test", spine: "3.8.99", x: 0, y: 0, width: 100, height: 100, images: "", audio: "" },
+    bones: [{ name: "root" }],
+    slots: [{ name: "body", bone: "root", attachment: "body" }],
+    skins: { default: { body: { body: { x: 0, y: 0, width: 100, height: 100 } } } },
+    events: { loop_start: {} },
+    animations: {
+      wait: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 1, angle: 2 }] } } },
+      talk: { bones: { root: { rotate: [{ time: 0, angle: -2 }, { time: 0.5, angle: 2 }] } } },
+      lip_wait: { bones: { root: { rotate: [{ time: 0, angle: -1 }, { time: 0.4, angle: 1 }] } } },
+      face_smile: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 0.5, angle: 1 }] } } },
+      // A gesture clip with the ShinyColors-style loop marker at 0.5s.
+      dance: {
+        events: [{ time: 0.5, name: "loop_start" }],
+        bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 1.6, angle: 4 }] } },
+      },
+      // A skill gesture: no loop_start, so it should freeze on its last frame.
+      skill1: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 0.6, angle: -3 }] } } },
+    },
+  });
+}
+
+/** The atlas matching spineSkeleton (one 4x4 page, region `body`). */
+export const SPINE_ATLAS = `data.png
+ size: 4,4
+ format: RGBA8888
+ filter: Linear,Linear
+ repeat: none
+ body
+  rotate: false
+  xy: 0, 0
+  size: 4, 4
+  orig: 4, 4
+  offset: 0, 0
+  index: -1
+`;
