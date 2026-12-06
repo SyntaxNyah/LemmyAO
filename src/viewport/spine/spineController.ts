@@ -57,12 +57,39 @@ export class SpineController {
   } = { asset: null, width: 0, height: 0, zoom: -1, pivotY: undefined };
   /** The fitted (pre-pan) spine position, so pans don't need a re-fit. */
   private fitBase: { x: number; y: number } | null = null;
+  /** Frames accumulated for the idle safety net (~2 checks a second). */
+  private idleGuard = 0;
+  /** Guards the safety net against re-entering an in-flight playEmote. */
+  private healing = false;
   private host = "";
 
   constructor() {
     this.canvas = document.createElement("canvas");
     this.canvas.className = "client_char_spine";
     this.scene = createSpineScene(this.canvas);
+    // Opt-in probe for tests/tools plus the terminal-live safety net: any
+    // visible rig without an advancing track re-issues its last plan about
+    // twice a second, so a freeze repairs itself (no Preanim tick needed).
+    this.scene.app.ticker.add((delta) => {
+      if ((window as unknown as { __spineProbe?: boolean }).__spineProbe) {
+        const track = this.active?.spine.state.tracks[0] as
+          | { trackTime?: number; animation?: { name?: string } }
+          | null
+          | undefined;
+        this.canvas.dataset.spineTime = track ? String(track.trackTime ?? 0) : "";
+        this.canvas.dataset.spineAnim = track?.animation?.name ?? "";
+        const talk = this.active?.spine.state.tracks[TALK_TRACK] as
+          | { trackTime?: number; animation?: { name?: string } }
+          | null
+          | undefined;
+        this.canvas.dataset.spineTalkAnim = talk?.animation?.name ?? "";
+      }
+      this.idleGuard += delta;
+      if (this.idleGuard >= 30) {
+        this.idleGuard = 0;
+        this.ensureLive();
+      }
+    });
     // The canvas starts detached at the default 300x150; resize once attached
     // and laid out (and on later slot resizes) so it isn't blurry. Deferred to
     // the next frame to avoid ResizeObserver loop errors (as with the MMD one).
@@ -179,19 +206,25 @@ export class SpineController {
     charName: string,
     persona: WirePersona,
     playPreanim: boolean,
+    options: { idle?: boolean } = {},
   ): Promise<SpineInfo | null> {
     this.host = host;
     const modelFile = `shinycolors:${persona.path}`;
     const asset = await this.loadModel(charName, modelFile);
     if (!asset) return null;
-    const body =
-      findAnimation(asset.animations, persona.body) ??
-      findAnimation(asset.animations, "wait") ??
-      resolveAnimation(asset.animations, "wait");
+    // A pair character is background scenery: it idles on the looping wait
+    // clip instead of performing the partner's one-shot body.
+    const body = options.idle
+      ? resolveAnimation(asset.animations, "wait")
+      : findAnimation(asset.animations, persona.body) ??
+        findAnimation(asset.animations, "wait") ??
+        resolveAnimation(asset.animations, "wait");
     if (!body) return null;
-    const overlays = persona.overlays
-      .map((name) => findAnimation(asset.animations, name))
-      .filter((name): name is string => !!name && isOverlayAnimation(name));
+    const overlays = options.idle
+      ? []
+      : persona.overlays
+        .map((name) => findAnimation(asset.animations, name))
+        .filter((name): name is string => !!name && isOverlayAnimation(name));
     return {
       charName,
       modelFile,
@@ -258,7 +291,13 @@ export class SpineController {
       previous.emote === info.emote &&
       (previous.animation ?? "") === (info.animation ?? "") &&
       (previous.overlays?.join("+") ?? "") === (info.overlays?.join("+") ?? "");
-    if (sameEmote && !info.playPreanim) return;
+    // A repeat only skips the replay while the expected clip is genuinely
+    // still running: a finished one-shot track sits in the list forever, and
+    // skipping then left the rig stuck on its last frame.
+    const expected = previous
+      ? (previous.animation ?? resolveAnimation(asset.animations, previous.emote) ?? previous.emote)
+      : "";
+    if (sameEmote && !info.playPreanim && this.hasLiveTrack(asset, expected)) return;
 
     const state = asset.spine.state;
     state.clearTracks();
@@ -289,6 +328,10 @@ export class SpineController {
         if (loopStart !== undefined) {
           this.personaLoop = { asset, animation: body };
           if (!info.playPreanim && track) (track as { trackTime?: number }).trackTime = loopStart;
+        } else if (idle && idle !== body) {
+          // A one-shot clip with no loop point settles into the idle loop
+          // instead of holding its last frame — no Preanim tick required.
+          state.addAnimation(0, idle, true, 0);
         }
       }
     } else {
@@ -319,6 +362,41 @@ export class SpineController {
     if (this.talkSuppressed) return;
     const name = resolveTalkAnimation(asset.animations);
     if (name) asset.spine.state.setAnimation(TALK_TRACK, name, true);
+  }
+
+  /** True when channel 0 runs a track that is still actually playing. */
+  private hasAnyLiveTrack(asset: LoadedSpine): boolean {
+    const track = asset.spine.state.tracks[0] as
+      | { trackTime?: number; timeScale?: number; animation?: { name?: string; duration?: number } }
+      | null
+      | undefined;
+    if (!track || track.timeScale === 0) return false;
+    const duration = track.animation?.duration ?? 0;
+    return !(duration > 0) || (track.trackTime ?? 0) < duration - 1e-3;
+  }
+
+  /** True when channel 0 runs the expected clip and is still playing. */
+  private hasLiveTrack(asset: LoadedSpine, animation: string): boolean {
+    if (!animation) return false;
+    const track = asset.spine.state.tracks[0] as { animation?: { name?: string } } | null | undefined;
+    if (!track || (track.animation?.name ?? "").toLowerCase() !== animation.toLowerCase()) return false;
+    return this.hasAnyLiveTrack(asset);
+  }
+
+  /**
+   * The terminal-live guarantee: a visible rig must always be animating. Any
+   * dead end (finished one-shot, cleared tracks, a lost seek) is repaired by
+   * re-issuing the last plan; the one-shot path then settles into the idle.
+   */
+  private ensureLive(): void {
+    if (this.healing) return;
+    if (!this.active || !this.playingEmote || !this.canvas.isConnected) return;
+    if (this.canvas.style.display === "none") return;
+    if (this.hasAnyLiveTrack(this.active)) return;
+    this.healing = true;
+    void this.playEmote({ ...this.playingEmote, playPreanim: false }).finally(() => {
+      this.healing = false;
+    });
   }
 
   /** Detaches the canvas and stops animating the active skeleton. */

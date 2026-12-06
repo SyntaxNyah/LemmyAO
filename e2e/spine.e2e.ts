@@ -242,6 +242,8 @@ describe("spine costumes", () => {
 
     // Changing the animation must not re-frame the character: the fit uses
     // the load-time bounds and only re-runs when framing inputs change.
+    // Let the first message finish laying the canvas out before sampling.
+    await settle(1000);
     const scaleBefore = await page.$eval(
       "canvas.client_char_spine",
       (canvas) => (canvas as HTMLElement).dataset.spineScale,
@@ -249,13 +251,13 @@ describe("spine costumes", () => {
     expect(scaleBefore).toBeDefined();
     await page.click('[data-live2d-body="dance"]');
     await say(page, "again");
-    await page.waitForFunction(
-      (previous) =>
-        (document.querySelector("canvas.client_char_spine") as HTMLElement | null)?.dataset.spineScale ===
-        previous,
-      { timeout: 45000 },
-      scaleBefore,
+    await page.waitForSelector("canvas.client_char_spine", { timeout: 45000 });
+    await settle(1500);
+    const scaleAfter = await page.$eval(
+      "canvas.client_char_spine",
+      (canvas) => (canvas as HTMLElement).dataset.spineScale ?? "<none>",
     );
+    expect(scaleAfter).toBe(scaleBefore);
 
     // Position pad: lift the character 15% like the IC options do, then send
     // again. The canvas must keep covering the window instead of sliding with
@@ -318,6 +320,20 @@ describe("spine costumes", () => {
     await settle(1400); // past the clip's end
     expect(await page.$eval("[data-live2d-current]", (el) => el.textContent)).toContain("skill1");
     expect(await page.$(".live2d canvas")).not.toBeNull();
+    // The one-shot body must settle into a live loop afterwards: the track
+    // keeps advancing instead of holding its last frame (no Preanim needed).
+    await page.evaluate(() => {
+      (window as unknown as { __spineProbe?: boolean }).__spineProbe = true;
+    });
+    await settle(1600);
+    const skillTime = Number(
+      await page.$eval("canvas.client_char_spine", (canvas) => (canvas as HTMLElement).dataset.spineTime),
+    );
+    await settle(800);
+    const skillTimeLater = Number(
+      await page.$eval("canvas.client_char_spine", (canvas) => (canvas as HTMLElement).dataset.spineTime),
+    );
+    expect(skillTimeLater).not.toBe(skillTime);
 
     // Sprites keep the classic Position behavior: their slot itself moves.
     await page.click("[data-live2d-clear]");
@@ -364,6 +380,22 @@ describe("spine costumes", () => {
     });
     await say(a, "paired hello");
     await a.waitForSelector("#client_def_pair_char > canvas.client_char_spine", { timeout: 45000 });
+    // The pair idles on the looping wait clip and keeps advancing.
+    await a.evaluate(() => {
+      (window as unknown as { __spineProbe?: boolean }).__spineProbe = true;
+    });
+    await a.waitForFunction(() => {
+      const canvas = document.querySelector("#client_def_pair_char > canvas.client_char_spine") as HTMLElement | null;
+      return canvas?.dataset.spineAnim === "wait";
+    });
+    const pairTime = Number(
+      await a.$eval("#client_def_pair_char > canvas.client_char_spine", (canvas) => (canvas as HTMLElement).dataset.spineTime),
+    );
+    await settle(800);
+    const pairTimeLater = Number(
+      await a.$eval("#client_def_pair_char > canvas.client_char_spine", (canvas) => (canvas as HTMLElement).dataset.spineTime),
+    );
+    expect(pairTimeLater).not.toBe(pairTime);
     // The pair slot stays frozen and its idle sprite stayed blank behind the
     // canvas; the speaker still shows its normal sprite.
     expect(await a.$eval("#client_def_pair_char", (el) => (el as HTMLElement).style.top)).toBe("0%");

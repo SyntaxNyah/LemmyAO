@@ -227,7 +227,7 @@ const prepareSpinePair = async (chatmsg: ChatMsg): Promise<SpineInfo | null> => 
     zoom: clampZoom(saved.zoom ?? ZOOM_DEFAULT),
   };
   const controller = await getSpineController("pair");
-  return controller ? controller.preloadStreamed(AO_HOST, chatmsg.paired_name, persona, false) : null;
+  return controller ? controller.preloadStreamed(AO_HOST, chatmsg.paired_name, persona, false, { idle: true }) : null;
 };
 
 /**
