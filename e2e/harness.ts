@@ -35,6 +35,7 @@ const ASSETS: Record<string, Buffer | string> = {
   "/misc/default/objection.opus": wav(SHOUT_SOUND_MS, 440),
   "/sounds/general/sfx-test.opus": wav(SFX_MS, 660),
   "/evidence.json": JSON.stringify(["test.png"]),
+  "/evidence/": '<a href="../">../</a><a href="test.png">test.png</a><a href="aaaffidavit.webp">aaaffidavit.webp</a><a href="1.png">1.png</a><a href="notes.txt">notes</a><a href="sub/">sub/</a>',
   "/evidence/test.png": png([200, 40, 40]),
   "/background/gs4/": '<a href="defenseempty.png">defenseempty.png</a><a href="prosecutorempty.png">prosecutorempty.png</a><a href="helperstand.png">helperstand.png</a><a href="prohelperstand.png">prohelperstand.png</a><a href="witnessempty.png">witnessempty.png</a><a href="judgestand.png">judgestand.png</a>',
   "/background/gs4/defenseempty.png": png([30, 60, 90]),

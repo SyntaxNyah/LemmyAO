@@ -5,12 +5,15 @@ import { addEvidence, deleteEvidence, draft, editEvidence, type EvidenceInput } 
 import { evidenceImages, evidenceUrl } from "../../core/evidence";
 import ComboBox, { type ComboItem } from "../components/ComboBox.vue";
 import EvidenceImage from "./EvidenceImage.vue";
+import EvidencePicker from "./EvidencePicker.vue";
+import PictureIcon from "./PictureIcon.vue";
 
 const selected = ref<number | null>(null);
 // null: not editing; -1: adding a new item; otherwise the index being edited.
 const editing = ref<number | null>(null);
 const form = ref<EvidenceInput>({ name: "", description: "", image: "" });
 const confirmDelete = ref(false);
+const pickerOpen = ref(false);
 
 const item = computed(() => (selected.value === null ? null : state.evidence[selected.value] ?? null));
 
@@ -62,6 +65,10 @@ const imageItems = computed<ComboItem[]>(() => {
     .slice(0, 50)
     .map((n) => ({ key: n, label: n }));
 });
+
+function pickImage(name: string) {
+  form.value.image = name;
+}
 </script>
 
 <template>
@@ -84,14 +91,27 @@ const imageItems = computed<ComboItem[]>(() => {
           </label>
           <label class="field">
             <span class="field-label">Image</span>
-            <ComboBox
-              v-model="imageQuery"
-              :items="imageItems"
-              label="Evidence image"
-              placeholder="Search images or type a file name…"
-              empty-text="No known image matches; the typed name is used."
-              @pick="(i) => (form.image = String(i.key))"
-            />
+            <div class="image-row">
+              <div class="image-field">
+                <ComboBox
+                  v-model="imageQuery"
+                  :items="imageItems"
+                  label="Evidence image"
+                  placeholder="Search images or type a file name…"
+                  empty-text="No known image matches; the typed name is used."
+                  @pick="(i) => (form.image = String(i.key))"
+                />
+              </div>
+              <button
+                class="browse"
+                type="button"
+                aria-label="Browse evidence images"
+                title="Browse the server's full evidence folder."
+                @click="pickerOpen = true"
+              >
+                <PictureIcon />
+              </button>
+            </div>
           </label>
         </div>
       </div>
@@ -144,6 +164,8 @@ const imageItems = computed<ComboItem[]>(() => {
         </template>
       </div>
     </section>
+
+    <EvidencePicker v-model:open="pickerOpen" @pick="pickImage" />
   </div>
 </template>
 
@@ -299,6 +321,42 @@ h3 {
   min-height: 72px;
   padding: 8px 12px;
   resize: vertical;
+}
+
+.image-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.image-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.browse {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.browse:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
+.browse:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .buttons {
