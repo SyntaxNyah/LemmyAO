@@ -100,8 +100,11 @@ For a streamed character the sprite emote grid is replaced by a note
 pointing at the **Live2D tab** (next to Chatlog). The flow there:
 
 1. pick an idol from the menu — shown as `nick/name` (e.g. `luca/斑鳩ルカ`,
-   from `/spine/idollist`; translated names aren't in the API yet); her
-   costumes load automatically,
+   from `/spine/idollist`; translated names aren't in the API yet). When the
+   joined character's name matches an idol's nickname (or its char.ini model
+   points at one), the idol is preselected and her costumes load
+   automatically — selecting a character lands you straight on her costume
+   list,
 2. pick a costume — the exact variant folder is what plays everywhere, even
    when several variants (`stand` vs `stand_costume`) share a costume ID,
 3. pick **one body animation** (`wait`, `smile1`, …) and optionally **one

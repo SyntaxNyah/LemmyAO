@@ -5,6 +5,7 @@ import {
   dressLabel,
   fetchDresslist,
   fetchIdollist,
+  findIdolByName,
   idolIdFromEnzaId,
   idolLabel,
   parseShinyModel,
@@ -44,6 +45,7 @@ const error = ref(false);
 const costumes = ref<DressEntry[]>([]);
 const animations = ref<SpineAnimation[]>([]);
 const canvas = ref<HTMLCanvasElement>();
+const panelEl = ref<HTMLElement>();
 let preview: SpinePreview | null = null;
 let previewObserver: ResizeObserver | undefined;
 /** Guards against an old costume finishing after a newer choice. */
@@ -80,9 +82,16 @@ watch(
     status.value = "";
     error.value = false;
     persona.value = name ? loadPersona(name) : null;
-    idolId.value = name ? idolForModel(character.value?.model ?? "") : "";
+    // Selecting a character lands on her costumes: resolve the idol from the
+    // char.ini model, the saved persona, or the character's own name.
+    let idol = name ? idolForModel(character.value?.model ?? "") : "";
+    if (!idol && persona.value) idol = idolIdFromEnzaId(persona.value.enzaId) ?? "";
+    idolId.value = idol;
     if (!name) return;
-    void loadIdols();
+    await loadIdols();
+    if (!idolId.value && idols.value.length > 0) {
+      idolId.value = findIdolByName(idols.value, name)?.idolId ?? "";
+    }
     if (idolId.value) await loadDresslist();
     if (persona.value) await showPersona(persona.value);
   },
@@ -111,6 +120,9 @@ async function loadDresslist() {
   try {
     costumes.value = await fetchDresslist(idol);
     status.value = costumes.value.length ? "Pick a costume below." : "That idol has no costumes.";
+    // Land on the costume view: a character selection jumps straight here.
+    await nextTick();
+    panelEl.value?.scrollTo({ top: 0 });
   } catch (failure) {
     costumes.value = [];
     status.value = failure instanceof Error ? failure.message : "Could not load the dress list.";
@@ -224,7 +236,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="live2d">
+  <div ref="panelEl" class="live2d">
     <p v-if="!character" class="empty muted">
       Pick a character first — then choose her Live2D costume and animation here.
     </p>
@@ -352,9 +364,6 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 32vh;
-  overflow-y: auto;
-  padding-right: 4px;
 }
 
 .dress {

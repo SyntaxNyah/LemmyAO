@@ -34,7 +34,7 @@ const DRESSLIST = [
 function costumeStubs(): Record<string, unknown> {
   const stubs: Record<string, unknown> = {
     [DRESS_API]: DRESSLIST,
-    [IDOLLIST_API]: [{ idolId: 26, idolName: "Test Idol", nickName: "luca" }],
+    [IDOLLIST_API]: [{ idolId: 26, idolName: "Test Idol", nickName: "phoenix" }],
   };
   for (const path of [STAND_PATH, CB_PATH]) {
     const base = `${server.url}/shinycolors/${path}`;
@@ -195,15 +195,16 @@ describe("spine costumes", () => {
     expect(await page.$(".emotes .tile")).not.toBeNull();
     await page.$eval('[data-tab="live2d"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
     await page.click('[data-tab="live2d"]');
-    // The idol menu offers names from the roster API instead of raw IDs,
-    // formatted as nick/name.
+    // The idol menu offers names from the roster API (nick/name), and the
+    // joined character's name auto-matches an idol: her costumes show without
+    // any extra click.
     await page.waitForFunction(() =>
       [...document.querySelectorAll("[data-live2d-idol] option")].some((option) =>
-        option.textContent?.includes("luca/Test Idol"),
+        option.textContent?.includes("phoenix/Test Idol"),
       ),
     );
-    await page.select("[data-live2d-idol]", "26");
     await page.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length === 2);
+    expect(await page.$eval("[data-live2d-idol]", (el) => (el as HTMLSelectElement).value)).toBe("26");
     await page.click('[data-live2d-costume="stand"]');
     await page.waitForSelector('[data-live2d-body="talk"]');
     // One body animation, plus a lip_ overlay that merges with it.

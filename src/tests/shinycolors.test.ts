@@ -3,6 +3,7 @@ import {
   dressLabel,
   dresslistUrl,
   fetchIdollist,
+  findIdolByName,
   idolIdFromEnzaId,
   idolLabel,
   parseDresslist,
@@ -153,6 +154,24 @@ describe("idolLabel", () => {
 
   test("doesn't repeat a name that serves as both", () => {
     expect(idolLabel({ nick: "Luca", name: "luca" })).toBe("luca");
+  });
+});
+
+describe("findIdolByName", () => {
+  const IDOLS = [
+    { idolId: "26", name: "斑鳩ルカ", nick: "luca" },
+    { idolId: "1", name: "櫻木真乃", nick: "mano" },
+  ];
+
+  test("matches a character folder against the nick or the full name", () => {
+    expect(findIdolByName(IDOLS, "Luca")?.idolId).toBe("26");
+    expect(findIdolByName(IDOLS, "斑鳩ルカ")?.idolId).toBe("26");
+  });
+
+  test("no match or empty name returns null", () => {
+    expect(findIdolByName(IDOLS, "phoenix")).toBeNull();
+    expect(findIdolByName(IDOLS, "")).toBeNull();
+    expect(findIdolByName([], "luca")).toBeNull();
   });
 });
 

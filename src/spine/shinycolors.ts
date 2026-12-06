@@ -134,6 +134,17 @@ export function idolLabel(idol: Pick<IdolEntry, "nick" | "name">): string {
   return name || nick;
 }
 
+/** The idol whose nickname (or full name) equals a character folder name. */
+export function findIdolByName(idols: readonly IdolEntry[], name: string): IdolEntry | null {
+  const wanted = String(name ?? "").trim().toLowerCase();
+  if (!wanted) return null;
+  return (
+    idols.find((idol) => idol.nick.trim().toLowerCase() === wanted) ??
+    idols.find((idol) => idol.name.trim().toLowerCase() === wanted) ??
+    null
+  );
+}
+
 /** Validates and normalizes the idol list response. */
 export function parseIdollist(value: unknown): IdolEntry[] {
   if (!Array.isArray(value)) throw new Error("The idol list response is not a list.");
