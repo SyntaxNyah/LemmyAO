@@ -142,6 +142,20 @@ missing sprite ("missingno"). The buttons in the tab update the preview
 immediately, and the **Exit Live2D** button at the top of the tab clears the
 choice and puts the character back on normal sprites.
 
+### Pairing
+
+The paired character can be a persona too, without any protocol change:
+
+- The server relays the partner's latest emote in `paired_emote`, which is
+  their `sc:` payload when they have one — every viewer renders that persona.
+- When the server doesn't relay one, the persona this browser saved for the
+  partner's character name is used (so **you** see Live2D pairings for
+  characters you've picked costumes for).
+- A pair character never talks; it idles (its saved body), follows the pair
+  offset as a render pan, and falls back to the sprite when neither source
+  has a persona. Speaker and pair each own a canvas + PIXI app, so
+  Live2D + Live2D shows both at once.
+
 ## ShinyColors costume viewer
 
 Settings → **Spine viewer** previews any ShinyColors costume without

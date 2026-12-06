@@ -2,33 +2,42 @@ import type { SpineController } from "./spineController";
 
 export type { SpineInfo, SpineState } from "./types";
 
-let controllerPromise: Promise<SpineController | null> | null = null;
-let resolved: SpineController | null = null;
+/** Which viewport slot a controller drives (speaker or pair character). */
+export type SpineSlot = "char" | "pair";
+
+const controllerPromises: Partial<Record<SpineSlot, Promise<SpineController | null>>> = {};
+const resolved: Partial<Record<SpineSlot, SpineController | null>> = {};
 
 /**
- * Lazily constructs the single spine controller, dynamically importing PIXI
- * only the first time a spine character is seen so ordinary sessions never
- * pay for the runtime. Returns null if the runtime fails to load.
+ * Lazily constructs one spine controller per slot, dynamically importing PIXI
+ * only the first time a spine character is seen in that slot so ordinary
+ * sessions never pay for the runtime. Returns null if it fails to load.
+ *
+ * Each slot owns its own canvas + PIXI app, which is what makes a Live2D
+ * speaker and a Live2D pair able to coexist.
  */
-export function getSpineController(): Promise<SpineController | null> {
-  if (!controllerPromise) {
-    controllerPromise = import("./spineController")
+export function getSpineController(slot: SpineSlot = "char"): Promise<SpineController | null> {
+  let promise = controllerPromises[slot];
+  if (!promise) {
+    promise = import("./spineController")
       .then(({ SpineController }): SpineController => {
-        resolved = new SpineController();
-        return resolved;
+        const controller = new SpineController();
+        resolved[slot] = controller;
+        return controller;
       })
       .catch((error): SpineController | null => {
-        console.warn("Failed to initialize the spine character runtime:", error);
+        console.warn(`Failed to initialize the spine runtime for the ${slot}:`, error);
         return null;
       });
+    controllerPromises[slot] = promise;
   }
-  return controllerPromise;
+  return promise;
 }
 
 /**
- * Returns the controller only if it has already been created. Used by the
- * teardown path so a plain 2D message never triggers the PIXI import.
+ * Returns a slot's controller only if it already exists. Used by teardown
+ * paths so a plain 2D message never triggers the PIXI import.
  */
-export function existingSpineController(): SpineController | null {
-  return resolved;
+export function existingSpineController(slot: SpineSlot = "char"): SpineController | null {
+  return resolved[slot] ?? null;
 }

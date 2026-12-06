@@ -15,7 +15,7 @@ import { getMmdController } from "./mmd";
 import type { Model3dInfo } from "./mmd/types";
 import { getSpineController } from "./spine";
 import type { SpineInfo } from "./spine/types";
-import { decodePersona } from "../spine/persona";
+import { clampZoom, decodePersona, loadPersona, ZOOM_DEFAULT, type WirePersona } from "../spine/persona";
 import { characterInfo, modelFormat, type CharacterInfo } from "../core/character";
 
 const SOUND_SENTINELS = new Set(["", "0", "1"]);
@@ -209,6 +209,28 @@ const prepareSpineModel = async (
 };
 
 /**
+ * Resolves a paired character's persona into spine render data. Personas come
+ * from the server-relayed `paired_emote` (the partner's latest emote, which is
+ * their `sc:` payload when they have one) or, client-side, from the persona
+ * this browser saved for that character name. Pair characters never talk, so
+ * no preanim is measured. Returns null for plain sprite pairs.
+ */
+const prepareSpinePair = async (chatmsg: ChatMsg): Promise<SpineInfo | null> => {
+  if (!chatmsg.paired_name) return null;
+  const saved = decodePersona(chatmsg.paired_emote) ?? loadPersona(chatmsg.paired_name);
+  if (!saved) return null;
+  const persona: WirePersona = {
+    enzaId: saved.enzaId,
+    path: saved.path,
+    body: saved.body,
+    overlays: saved.overlays,
+    zoom: clampZoom(saved.zoom ?? ZOOM_DEFAULT),
+  };
+  const controller = await getSpineController("pair");
+  return controller ? controller.preloadStreamed(AO_HOST, chatmsg.paired_name, persona, false) : null;
+};
+
+/**
  * Finishes preparing the chatmsg: resolves all async work (asset
  * preload, markdown parsing) and computes derived render-loop flags.
  * No DOM mutation here -- only state on the chatmsg object itself.
@@ -251,6 +273,12 @@ export const prepareMessage = async (
     chatmsg.preanimdelay = chatmsg.modelSpine.preanimDurationMs;
     chatmsg.startspeaking = chatmsg.modelSpine.preanimDurationMs <= 0;
   }
+
+  // The paired character may stream a persona too. Server-relayed
+  // `paired_emote` carries the partner's latest emote (their `sc:` payload
+  // when they have one); otherwise the persona this browser saved for that
+  // character is used. Pair characters never talk, so no preanim handling.
+  chatmsg.modelSpinePair = await prepareSpinePair(chatmsg);
 
   // `~~prefix` centers the chat text; strip the marker from content.
   if (chatmsg.content.startsWith("~~")) {

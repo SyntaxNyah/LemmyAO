@@ -310,4 +310,59 @@ describe("spine costumes", () => {
     await say(page, "sprites move");
     await page.waitForFunction(() => (document.getElementById("client_def_char") as HTMLElement).style.top === "15%");
   }, 90000);
+
+  test("Live2D pairing: the partner's persona rides paired_emote", async () => {
+    const a = await openClient(browser, server, { stubs: costumeStubs() });
+    watchPage(a);
+    await joinAs(a, "Phoenix");
+    const b = await openClient(browser, server, { stubs: costumeStubs() });
+    watchPage(b);
+    await joinAs(b, "Edgeworth");
+
+    // B picks a costume and speaks once: their persona payload becomes the
+    // "last emote" the demo server relays as paired_emote.
+    await b.$eval('[data-tab="live2d"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
+    await b.click('[data-tab="live2d"]');
+    await b.waitForFunction(() => document.querySelectorAll("[data-live2d-idol] option").length > 1);
+    await b.select("[data-live2d-idol]", "26");
+    await b.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length >= 1);
+    await b.click('[data-live2d-costume="stand"]');
+    await b.waitForSelector('[data-live2d-body="talk"]', { timeout: 45000 });
+    await say(b, "persona first");
+    expect(wires(b).some((line) => line.startsWith("C: MS#") && line.includes("sc:"))).toBe(true);
+
+    // A pairs with B through the Players panel and speaks as a plain sprite:
+    // the pair slot must now render B's persona from paired_emote.
+    await a.$eval('[data-tab="players"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
+    await a.click('[data-tab="players"]');
+    await a.waitForFunction(() =>
+      [...document.querySelectorAll("li.player")].some((row) => row.textContent?.includes("Edgeworth")),
+    );
+    await a.evaluate(() => {
+      // Earlier tests leave players connected; pair with B's row by name.
+      const row = [...document.querySelectorAll("li.player")].find((r) => r.textContent?.includes("Edgeworth"));
+      const button = [...(row?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Pair");
+      if (!button) throw new Error("no Pair button on the Edgeworth row");
+      (button as HTMLElement).click();
+    });
+    await say(a, "paired hello");
+    await a.waitForSelector("#client_def_pair_char > canvas.client_char_spine", { timeout: 45000 });
+    // The pair slot stays frozen and its idle sprite stayed blank behind the
+    // canvas; the speaker still shows its normal sprite.
+    expect(await a.$eval("#client_def_pair_char", (el) => (el as HTMLElement).style.top)).toBe("0%");
+    expect(await a.$eval("#client_def_pair_img", (el) => (el as HTMLImageElement).src.slice(0, 5))).toBe("data:");
+    expect(await a.$eval("#client_def_char_img", (el) => (el as HTMLImageElement).src.startsWith("data:"))).toBe(false);
+    // The pair player sees their own persona in A's message too.
+    await b.waitForSelector("#client_def_pair_char > canvas.client_char_spine", { timeout: 45000 });
+
+    // Live2D speaker + Live2D pair: both slots get their own canvas.
+    await a.$eval('[data-tab="live2d"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
+    await a.click('[data-tab="live2d"]');
+    await a.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length >= 1);
+    await a.click('[data-live2d-costume="stand"]');
+    await a.waitForSelector('[data-live2d-body="talk"]', { timeout: 45000 });
+    await say(a, "both live2d");
+    await a.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
+    await a.waitForFunction(() => document.querySelectorAll("canvas.client_char_spine").length >= 2);
+  }, 90000);
 });

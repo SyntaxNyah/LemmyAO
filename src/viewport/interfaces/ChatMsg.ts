@@ -34,6 +34,8 @@ export type ChatMsg = aolib.packets.MSToClient & {
   model3d?: Model3dInfo | null;
   /** Resolved render data when the speaking character is a spine model. */
   modelSpine?: SpineInfo | null;
+  /** Resolved render data when the PAIRED character streams a persona. */
+  modelSpinePair?: SpineInfo | null;
   startpreanim?: boolean;
   startspeaking?: boolean;
   preanimdelay?: number;

@@ -106,7 +106,8 @@ function apply(e: TimelineEvent, chatmsg: ChatMsg) {
       const desk = DESK_DURING_TALK[chatmsg.desk_modifier];
       if (desk !== undefined) set_side({ position: chatmsg.side, showSpeedLines: false, showDesk: desk });
       if (chatmsg.paired_name) {
-        setEmoteFromUrl(assets.pairIdleUrl, true, chatmsg.side);
+        // A spine pair draws its own canvas; the idle sprite would show through.
+        if (!chatmsg.modelSpinePair) setEmoteFromUrl(assets.pairIdleUrl, true, chatmsg.side);
         charLayer(chatmsg.side, true).container.style.opacity = "1";
       }
       applyCharacterEmote("talking", assets.talkingUrl, false, chatmsg.side);

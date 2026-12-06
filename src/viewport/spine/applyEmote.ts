@@ -2,14 +2,14 @@ import { Side } from "aolib-ts";
 import transparentPng from "../../constants/transparentPng";
 import { charLayer } from "../elements";
 import { viewportState } from "../state";
-import { getSpineController, existingSpineController } from "./index";
+import { getSpineController, existingSpineController, type SpineSlot } from "./index";
 import { SpineInfo, SpineState } from "./types";
 
 /**
- * Applies one emote phase to the main (non-pair) character slot for a spine
+ * Applies one emote phase to the main (speaker) character slot for a spine
  * character. The emote itself (preanim intro -> loop) starts once in
  * setupSpineCharacterSlot; here the phases only toggle the talking animation.
- * Pair characters always use sprites.
+ * Pair characters stream a persona too but never talk, so they are ignored.
  */
 export function applySpineEmote(state: SpineState, pair: boolean, _side: Side): void {
   const chatmsg = viewportState.chatmsg;
@@ -20,23 +20,40 @@ export function applySpineEmote(state: SpineState, pair: boolean, _side: Side): 
 }
 
 /**
- * Places and shows the spine character in the active slot (blanking the
- * slot's sprite), or tears the canvas down when the speaker isn't one.
+ * Places and shows the spine characters for this message: the speaker's in the
+ * active slot and, when the paired character streams a persona, a second one
+ * in the pair slot. Either slot falls back to sprites when its model is null.
  * Called once per message from setScene before its timeline starts.
  */
-export function setupSpineCharacterSlot(side: Side, modelSpine: SpineInfo | null | undefined): void {
+export function setupSpineCharacterSlot(
+  side: Side,
+  modelSpine: SpineInfo | null | undefined,
+  modelSpinePair?: SpineInfo | null,
+): void {
+  setupSlot(side, modelSpine, "char", false);
+  setupSlot(side, modelSpinePair, "pair", true);
+}
+
+/** Mounts (or tears down) one slot's spine canvas for the message. */
+function setupSlot(
+  side: Side,
+  modelSpine: SpineInfo | null | undefined,
+  slot: SpineSlot,
+  pair: boolean,
+): void {
   if (!modelSpine) {
     // Only tear down if the runtime already exists — a plain 2D message
     // must never trigger the PIXI import.
-    existingSpineController()?.hide();
+    existingSpineController(slot)?.hide();
     return;
   }
-  getSpineController().then(async (controller) => {
+  getSpineController(slot).then(async (controller) => {
     if (!controller) return;
+    const chatmsg = viewportState.chatmsg;
     // The Position pad offset arrives per message. The canvas always stays
     // glued to its slot; the offset is a render pan on the spine instead.
-    controller.setOffset(viewportState.chatmsg?.offset);
-    const { container, img } = charLayer(side);
+    controller.setOffset(pair ? chatmsg?.paired_offset : chatmsg?.offset);
+    const { container, img } = charLayer(side, pair);
     // Blank the sprite so it doesn't show behind the skeleton.
     img.src = transparentPng;
     controller.place(container);

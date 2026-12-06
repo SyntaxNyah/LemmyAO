@@ -157,7 +157,7 @@ export const setScene = (chatmsg: ChatMsg) => {
   // PIXI one, both placed in this slot; 2D ones keep the sprite <img>. The
   // setup calls tear the canvases down when the speaker isn't their format.
   setupCharacterSlot(chatmsg.side, chatmsg.model3d);
-  setupSpineCharacterSlot(chatmsg.side, chatmsg.modelSpine);
+  setupSpineCharacterSlot(chatmsg.side, chatmsg.modelSpine, chatmsg.modelSpinePair);
   if (!chatmsg.model3d && !chatmsg.modelSpine) {
     // Without a shout the preanim starts on the first tick; showing it now
     // avoids flashing the idle sprite for that tick. With a shout, the idle
@@ -166,7 +166,8 @@ export const setScene = (chatmsg: ChatMsg) => {
     setEmoteFromUrl(preanimNow ? preloaded.preanimUrl : preloaded.idleUrl, false, chatmsg.side);
   }
   if (chatmsg.paired_name) {
-    setEmoteFromUrl(preloaded.pairIdleUrl, true, chatmsg.side);
+    // A spine pair draws its own canvas; the idle sprite would show through.
+    if (!chatmsg.modelSpinePair) setEmoteFromUrl(preloaded.pairIdleUrl, true, chatmsg.side);
   }
 
   // Group pairing: draw the full ordered roster around the speaker from the
@@ -231,6 +232,12 @@ export const setScene = (chatmsg: ChatMsg) => {
           : 0;
     pairLayers.style.left = `${baseLeft + (chatmsg.paired_offset?.x ?? 0)}%`;
     pairLayers.style.top = `${chatmsg.paired_offset?.y ?? 0}%`;
+    // A spine pair pans its render like the speaker: freeze the slot so its
+    // canvas edge can't slice the rig, and keep only the side base-left.
+    if (chatmsg.modelSpinePair) {
+      pairLayers.style.left = `${baseLeft}%`;
+      pairLayers.style.top = "0%";
+    }
     // A spine character pans its render instead: the canvas is glued to the
     // slot, so moving the slot would slide the canvas edge into the rig.
     if (chatmsg.modelSpine) {

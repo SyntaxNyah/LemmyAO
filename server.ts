@@ -59,7 +59,16 @@ const evidence: { name: string; description: string; image: string }[] = [];
 const sendEvidence = () => broadcast((s) => s.send.LE({ evidence: [...evidence] }));
 
 // The player list (PR/PU) every joined client sees.
-type DemoPlayer = { id: number; name: string; charName: string; showName: string; area: number };
+type DemoPlayer = {
+  id: number;
+  name: string;
+  charName: string;
+  charId: number;
+  showName: string;
+  area: number;
+  /** The emote field of their latest MS (a persona payload when they have one). */
+  lastEmote: string;
+};
 const players = new Map<ClientSession, DemoPlayer>();
 
 function sendPlayer(to: ClientSession, p: DemoPlayer) {
@@ -130,7 +139,7 @@ function setupSession(ws: { send(data: string): void }, assetUrl: string): Clien
     session.send.BN({ background: BACKGROUND });
     session.send.DONE({});
     session.send.LE({ evidence: [...evidence] });
-    const me: DemoPlayer = { id: playerId, name: "", charName: "", showName: "", area: 0 };
+    const me: DemoPlayer = { id: playerId, name: "", charName: "", charId: -1, showName: "", area: 0, lastEmote: "" };
     for (const other of players.values()) sendPlayer(session, other);
     players.set(session, me);
     broadcast((s) => sendPlayer(s, me));
@@ -139,7 +148,10 @@ function setupSession(ws: { send(data: string): void }, assetUrl: string): Clien
   session.on.CC((packet) => {
     session.send.PV({ player_id: playerId, char_id: packet.char_id } as never);
     const me = players.get(session);
-    if (me) me.charName = ROSTER[packet.char_id] ?? "";
+    if (me) {
+      me.charName = ROSTER[packet.char_id] ?? "";
+      me.charId = packet.char_id;
+    }
     updatePlayer(session, PlayerDataType.char_name, me?.charName ?? "");
   });
 
@@ -168,8 +180,24 @@ function setupSession(ws: { send(data: string): void }, assetUrl: string): Clien
   // AO clients render their own messages).
   session.on.MS((packet) => {
     console.log(`[ao] MS from char_id=${(packet as { char_id: number }).char_id} -> ${sessions.size} clients: ${(packet as { message: string }).message}`);
-    broadcast((s) => s.send.MS(packet as never));
     const me = players.get(session);
+    const emote = String((packet as { emote?: string }).emote ?? "");
+    if (me) me.lastEmote = emote;
+    // Pair fields are server-owned: fill the partner's name and their latest
+    // emote (persona payload included) from the character the sender paired.
+    const pairedCharId = Number((packet as { paired_charid?: number }).paired_charid ?? -1);
+    let outbound = packet as unknown as Record<string, unknown>;
+    if (pairedCharId >= 0) {
+      const partner = [...players.values()].find((p) => p.charId === pairedCharId);
+      if (partner) {
+        outbound = {
+          ...outbound,
+          paired_name: partner.charName,
+          paired_emote: partner.lastEmote || "normal",
+        };
+      }
+    }
+    broadcast((s) => s.send.MS(outbound as never));
     const showname = (packet as { showname: string }).showname;
     if (me && me.showName !== showname) {
       me.showName = showname;
@@ -179,6 +207,9 @@ function setupSession(ws: { send(data: string): void }, assetUrl: string): Clien
   session.on.CT((packet) => {
     const message = (packet as { message: string }).message;
     if (message.startsWith("/bb ")) return session.send.BB({ message: message.slice(4) } as never);
+    // Pairing is a server command; the client also sends paired_charid on its
+    // own messages, so the demo server only needs to swallow the command.
+    if (/^\/pair( |$)|^\/unpair$/.test(message)) return;
     const me = players.get(session);
     const name = (packet as { name: string }).name;
     if (me && me.name !== name) {
