@@ -16,12 +16,16 @@ import {
 } from "../../spine/shinycolors";
 import type { SpineAnimation } from "../../spine/animations";
 import {
+  clampZoom,
   enzaIdFromPath,
   loadPersona,
   onePerCategory,
   overlayCategory,
   savePersona,
   OVERLAY_CATEGORIES,
+  ZOOM_DEFAULT,
+  ZOOM_MAX,
+  ZOOM_MIN,
   type OverlayCategory,
   type SpinePersona,
 } from "../../spine/persona";
@@ -61,6 +65,8 @@ const overlayGroups = computed(() =>
   })).filter((group) => group.animations.length > 0),
 );
 const currentBody = computed(() => persona.value?.body ?? "");
+/** The persona's zoom percent (100 when nothing was picked yet). */
+const zoom = computed(() => persona.value?.zoom ?? ZOOM_DEFAULT);
 
 /** The idol a character's shinycolors model points at, when it does. */
 function idolForModel(model: string): string {
@@ -137,7 +143,15 @@ async function selectCostume(asset: DressAsset, dressName: string) {
     error.value = true;
     return;
   }
-  const next: SpinePersona = { enzaId, path: asset.path, label: dressName, body: "wait", overlays: [] };
+  const next: SpinePersona = {
+    enzaId,
+    path: asset.path,
+    label: dressName,
+    body: "wait",
+    overlays: [],
+    // Switching costumes keeps the zoom the player already dialed in.
+    zoom: persona.value?.zoom ?? ZOOM_DEFAULT,
+  };
   persona.value = next;
   savePersona(name, next);
   await showPersona(next);
@@ -155,7 +169,11 @@ async function showPersona(selection: SpinePersona) {
     const { SpinePreview: Preview } = await import("../../spine/preview");
     if (!canvas.value) return;
     preview ??= new Preview();
-    const result = await preview.show(canvas.value, spineDataUrls(selection.path));
+    const result = await preview.show(
+      canvas.value,
+      spineDataUrls(selection.path),
+      clampZoom(selection.zoom ?? ZOOM_DEFAULT) / 100,
+    );
     if (current !== generation) return;
     animations.value = result.animations;
     const available = new Set(result.animations.map((a) => a.name));
@@ -168,7 +186,12 @@ async function showPersona(selection: SpinePersona) {
     );
     if (body) preview.toggle(body, true);
     for (const name of overlays) preview.toggle(name, true);
-    const normalized: SpinePersona = { ...selection, body: body ?? "wait", overlays };
+    const normalized: SpinePersona = {
+      ...selection,
+      body: body ?? "wait",
+      overlays,
+      zoom: clampZoom(selection.zoom ?? ZOOM_DEFAULT),
+    };
     persona.value = normalized;
     if (character.value) savePersona(character.value.name, normalized);
     status.value = "";
@@ -195,6 +218,25 @@ function pickBody(name: string) {
   const next = { ...current, body: name };
   persona.value = next;
   if (character.value) savePersona(character.value.name, next);
+}
+
+/**
+ * Applies a zoom percent to the persona: saved for the character and sent on
+ * the wire, so your own courtroom and everyone else's render it the same.
+ */
+function applyZoom(value: number) {
+  const current = persona.value;
+  if (!current) return;
+  const next = { ...current, zoom: clampZoom(value) };
+  persona.value = next;
+  if (character.value) savePersona(character.value.name, next);
+  preview?.setZoom(next.zoom! / 100);
+}
+
+/** Slider (`input`) and number field (`change`) both land here. */
+function onZoomInput(event: Event) {
+  const input = event.target as HTMLInputElement | null;
+  if (input) applyZoom(Number(input.value));
 }
 
 /** One overlay per category, radio-style; `""` clears the category. */
@@ -261,6 +303,37 @@ onBeforeUnmount(() => {
       </p>
       <p v-if="status" :class="error ? 'danger-text' : 'muted'" role="status" data-live2d-status>{{ status }}</p>
       <canvas ref="canvas" class="preview" aria-label="Live2D preview"></canvas>
+      <section v-if="persona" class="group">
+        <h3>
+          Zoom <span class="muted">({{ zoom }}%)</span>
+          <span class="muted">· other players see it too</span>
+        </h3>
+        <div class="zoom-row">
+          <input
+            class="zoom-range"
+            type="range"
+            :min="ZOOM_MIN"
+            :max="ZOOM_MAX"
+            step="5"
+            :value="zoom"
+            data-live2d-zoom-range
+            aria-label="Live2D zoom percent"
+            @input="onZoomInput"
+          />
+          <input
+            class="input zoom-number"
+            type="number"
+            :min="ZOOM_MIN"
+            :max="ZOOM_MAX"
+            step="5"
+            :value="zoom"
+            data-live2d-zoom
+            aria-label="Live2D zoom percent (number)"
+            @change="onZoomInput"
+          />
+          <span class="muted">%</span>
+        </div>
+      </section>
       <template v-if="animations.length">
         <section class="group">
           <h3>Body animation <span class="muted">(one at a time)</span></h3>
@@ -376,6 +449,25 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zoom-range {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  accent-color: var(--accent, #5b8cff);
+}
+
+.zoom-number {
+  flex: none;
+  width: 64px;
+  text-align: right;
 }
 
 .dress {

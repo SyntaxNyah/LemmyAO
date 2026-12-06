@@ -28,4 +28,6 @@ export interface SpineInfo {
   overlays?: string[] | null;
   /** The streamed costume folder a persona resolved to, or null. */
   costumePath?: string | null;
+  /** The persona's zoom percent (50-300, default 100). */
+  zoom?: number;
 }

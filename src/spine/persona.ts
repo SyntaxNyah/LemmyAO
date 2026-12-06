@@ -13,6 +13,18 @@ export const OVERLAY_CATEGORIES = ["face", "eye", "lip"] as const;
 
 export type OverlayCategory = (typeof OVERLAY_CATEGORIES)[number];
 
+/** Zoom percent bounds: how much a costume may be scaled inside a slot. */
+export const ZOOM_MIN = 50;
+export const ZOOM_MAX = 300;
+export const ZOOM_DEFAULT = 100;
+
+/** Rounds a zoom percent into range (100% when the value is unusable). */
+export function clampZoom(value: unknown): number {
+  const zoom = Math.round(Number(value));
+  if (!Number.isFinite(zoom)) return ZOOM_DEFAULT;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
+}
+
 export interface SpinePersona {
   enzaId: string;
   /** The exact costume folder, e.g. `spine/idols/stand_costume/1040260010/`. */
@@ -23,6 +35,8 @@ export interface SpinePersona {
   body: string;
   /** At most one `face_`/`eye_`/`lip_` overlay per category. */
   overlays: string[];
+  /** Zoom percent (50-300, default 100): everyone sees the same zoom. */
+  zoom?: number;
 }
 
 /** What the emote field carries on the wire. */
@@ -31,13 +45,14 @@ export interface WirePersona {
   path: string;
   body: string;
   overlays: string[];
+  zoom: number;
 }
 
 const WIRE_PREFIX = "sc:";
 const STORAGE_KEY = "live2dPersonas";
 
-/** Only characters the `:`/`+` wire separators can't split survive encoding. */
-const cleanAnimation = (name: string) => String(name ?? "").replace(/[+:#\s]/g, "");
+/** Only characters the `:`/`+`/`*` wire separators can't split survive encoding. */
+const cleanAnimation = (name: string) => String(name ?? "").replace(/[+:#*\s]/g, "");
 
 /** The category an overlay belongs to, or null for body animations. */
 export function overlayCategory(name: string): OverlayCategory | null {
@@ -58,14 +73,21 @@ export function onePerCategory(names: readonly string[]): string[] {
   return out;
 }
 
-/** Encodes a persona into the MS emote field. */
+/**
+ * Encodes a persona into the MS emote field. A non-default zoom rides as a
+ * trailing `*<percent>` on the animation list (`…:talk+lip_wait*150`); old
+ * Live2D clients read it as part of the animation name, find no match and
+ * fall back to `wait`, so nothing breaks.
+ */
 export function encodePersona(
-  persona: Pick<SpinePersona, "path" | "body" | "overlays">,
+  persona: Pick<SpinePersona, "path" | "body" | "overlays"> & { zoom?: number },
 ): string {
   const path = String(persona.path ?? "").replace(/^\/+/, "");
   const body = cleanAnimation(persona.body) || "wait";
   const overlays = onePerCategory(persona.overlays.map(cleanAnimation).filter(Boolean));
-  return `${WIRE_PREFIX}${path}:${[body, ...overlays].join("+")}`;
+  const zoom = clampZoom(persona.zoom ?? ZOOM_DEFAULT);
+  const zoomSuffix = zoom === ZOOM_DEFAULT ? "" : `*${zoom}`;
+  return `${WIRE_PREFIX}${path}:${[body, ...overlays].join("+")}${zoomSuffix}`;
 }
 
 /** Decodes a persona from an emote field, or null when it isn't one. */
@@ -79,14 +101,19 @@ export function decodePersona(emote: string | null | undefined): WirePersona | n
   if (!path || path.includes("..") || !/^[\w./-]+$/.test(path)) return null;
   const enzaId = enzaIdFromPath(path);
   if (!enzaId) return null;
-  const parts = rest
-    .slice(colon + 1)
-    .split("+")
-    .map(cleanAnimation)
-    .filter(Boolean);
+  const rawParts = rest.slice(colon + 1).split("+");
+  // A trailing `*<percent>` is the zoom, not part of the last animation name.
+  let zoom = ZOOM_DEFAULT;
+  const last = rawParts[rawParts.length - 1] ?? "";
+  const zoomMatch = /\*(\d{1,3})$/.exec(last);
+  if (zoomMatch) {
+    zoom = clampZoom(zoomMatch[1]);
+    rawParts[rawParts.length - 1] = last.slice(0, zoomMatch.index);
+  }
+  const parts = rawParts.map(cleanAnimation).filter(Boolean);
   const body = parts.shift() || "wait";
   const overlays = onePerCategory(parts.filter((name) => overlayCategory(name)));
-  return { enzaId, path, body, overlays };
+  return { enzaId, path, body, overlays, zoom };
 }
 
 /** The costume ID a folder path ends with (its last segment), or null. */
@@ -124,6 +151,10 @@ function readAll(storage: StorageLike | null): Record<string, SpinePersona> {
         overlays: Array.isArray(persona.overlays)
           ? onePerCategory(persona.overlays.map(String).filter(Boolean))
           : [],
+        // Zoom is only persisted when it differs from the default.
+        ...(persona.zoom !== undefined && clampZoom(persona.zoom) !== ZOOM_DEFAULT
+          ? { zoom: clampZoom(persona.zoom) }
+          : {}),
       };
     }
     return out;

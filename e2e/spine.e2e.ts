@@ -223,11 +223,19 @@ describe("spine costumes", () => {
     const overlay = await page.$('[data-live2d-overlay="lip_wait"]');
     expect(overlay).not.toBeNull();
     await overlay!.click();
+    // A custom zoom travels with the persona so everyone renders it.
+    await page.$eval("[data-live2d-zoom]", (el) => {
+      const input = el as HTMLInputElement;
+      input.value = "150";
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(await page.$eval("[data-live2d-zoom]", (el) => (el as HTMLInputElement).value)).toBe("150");
     await say(page, "Objection!");
     await page.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
-    // Every supporting client learns the exact costume path and animation.
+    // Every supporting client learns the exact costume path, animation and zoom.
     const wire = wires(page).find(
-      (line) => line.startsWith("C: MS#") && line.includes("sc:spine/idols/stand/1040260010/:talk+lip_wait"),
+      (line) =>
+        line.startsWith("C: MS#") && line.includes("sc:spine/idols/stand/1040260010/:talk+lip_wait*150"),
     );
     expect(wire).toBeDefined();
 

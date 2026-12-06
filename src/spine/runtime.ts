@@ -18,6 +18,7 @@ import * as spine41 from "@pixi-spine/runtime-4.1";
 import { cachedFetch, type SpineFetchOptions } from "./caching";
 import { readAnimations, readLoopStarts, type SpineAnimation } from "./animations";
 import { spineRuntimeVersion, type SpineRuntimeVersion } from "./spine-files";
+import { zoomSpineTransform } from "./zoom";
 
 // The three runtime packages share one API surface but not one type identity.
 interface SpineParserModule {
@@ -207,8 +208,18 @@ export function applyDefaultSkin(spine: Spine): void {
   }
 }
 
-/** Scales and centers a skeleton inside a viewport. */
-export function fitSpine(spine: Spine, width: number, height: number, margin = 0.92): void {
+/**
+ * Scales and positions a skeleton inside a viewport. `zoom` (a factor, 1 =
+ * 100%) grows the rig about its horizontal center and feet line, so a zoomed
+ * costume crops at the top of the slot instead of floating or drifting.
+ */
+export function fitSpine(
+  spine: Spine,
+  width: number,
+  height: number,
+  margin = 0.92,
+  zoom = 1,
+): void {
   // Apply the current state so the bounds reflect the current pose, not the
   // bind pose the skeleton is constructed in.
   (spine as unknown as { update?: (dt: number) => void }).update?.(0);
@@ -220,10 +231,16 @@ export function fitSpine(spine: Spine, width: number, height: number, margin = 0
   const h = bounds.height > 0 ? bounds.height : Math.max(1, skeleton?.height ?? 1);
   const scale = Math.min(width / w, height / h) * margin;
   if (!Number.isFinite(scale) || scale <= 0) return;
-  spine.scale.set(scale);
-  spine.position.set(
-    (width - w * scale) / 2 - bounds.x * scale,
-    (height - h * scale) / 2 - bounds.y * scale,
+  const fit = zoomSpineTransform(
+    {
+      scale,
+      x: (width - w * scale) / 2 - bounds.x * scale,
+      y: (height - h * scale) / 2 - bounds.y * scale,
+    },
+    { x: bounds.x, y: bounds.y, width: w, height: h },
+    zoom,
   );
+  spine.scale.set(fit.scale);
+  spine.position.set(fit.x, fit.y);
 }
 

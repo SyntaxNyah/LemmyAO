@@ -14,7 +14,7 @@ import {
   resolveTalkAnimation,
 } from "../../spine/animations";
 import { resolveShinyCostume } from "../../spine/shinycolors";
-import type { WirePersona } from "../../spine/persona";
+import { ZOOM_DEFAULT, type WirePersona } from "../../spine/persona";
 import type { SpineInfo } from "./types";
 
 /** Talking layers on a high track so a persona's animation mix can't collide. */
@@ -41,6 +41,8 @@ export class SpineController {
   private talking = false;
   /** The persona already animates the mouth (a lip_ overlay): no talk layer. */
   private talkSuppressed = false;
+  /** Persona zoom factor (1 = 100%); every client renders the same zoom. */
+  private zoom = 1;
   private host = "";
 
   constructor() {
@@ -59,7 +61,15 @@ export class SpineController {
 
   private resizeCanvas(): void {
     this.scene.resize(this.canvas.clientWidth, this.canvas.clientHeight);
-    if (this.active) fitSpine(this.active.spine, this.canvas.clientWidth, this.canvas.clientHeight);
+    if (this.active) {
+      fitSpine(this.active.spine, this.canvas.clientWidth, this.canvas.clientHeight, 0.92, this.zoom);
+    }
+  }
+
+  /** The zoom factor carried by a message/persona (`undefined` = 100%). */
+  private zoomFactor(info: SpineInfo | null | undefined): number {
+    const percent = Number(info?.zoom ?? ZOOM_DEFAULT);
+    return Number.isFinite(percent) && percent > 0 ? percent / 100 : 1;
   }
 
   /**
@@ -125,6 +135,7 @@ export class SpineController {
       animation: body,
       overlays,
       costumePath: persona.path,
+      zoom: persona.zoom,
     };
   }
 
@@ -141,6 +152,7 @@ export class SpineController {
   async show(info: SpineInfo): Promise<void> {
     const asset = await this.loadModel(info.charName, info.modelFile);
     if (!asset) return;
+    this.zoom = this.zoomFactor(info);
     if (this.active && this.active !== asset) {
       this.scene.app.stage.removeChild(this.active.spine);
     }
@@ -160,6 +172,13 @@ export class SpineController {
   async playEmote(info: SpineInfo): Promise<void> {
     const asset = this.active ?? (await this.loadModel(info.charName, info.modelFile));
     if (!asset) return;
+    // A persona carries its zoom on every message: re-frame when it changes,
+    // even if the animation itself is a repeat.
+    const zoom = this.zoomFactor(info);
+    if (zoom !== this.zoom) {
+      this.zoom = zoom;
+      this.resizeCanvas();
+    }
     const previous = this.playingEmote;
     const sameEmote =
       !!previous &&
@@ -236,6 +255,7 @@ export class SpineController {
     this.talkSuppressed = false;
     this.personaLoop = null;
     this.playingEmote = null;
+    this.zoom = 1;
     if (this.active) {
       this.active.spine.state.clearTracks();
       this.scene.app.stage.removeChild(this.active.spine);

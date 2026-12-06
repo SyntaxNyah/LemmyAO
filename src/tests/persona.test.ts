@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  clampZoom,
   decodePersona,
   encodePersona,
   enzaIdFromPath,
@@ -52,7 +53,34 @@ describe("encodePersona / decodePersona", () => {
       path: "spine/idols/stand/1040260010/",
       body: "smile1",
       overlays: ["lip_wait", "face_smile"],
+      zoom: 100,
     });
+  });
+
+  test("a custom zoom rides as a trailing *percent suffix", () => {
+    expect(encodePersona({ ...PERSONA, zoom: 150 })).toBe(
+      "sc:spine/idols/stand/1040260010/:smile1+lip_wait+face_smile*150",
+    );
+    expect(decodePersona("sc:spine/idols/stand/1040260010/:talk+lip_wait*150")).toEqual({
+      enzaId: "1040260010",
+      path: "spine/idols/stand/1040260010/",
+      body: "talk",
+      overlays: ["lip_wait"],
+      zoom: 150,
+    });
+  });
+
+  test("zoom is clamped to 50-300 and 100 is left off the wire", () => {
+    expect(encodePersona({ ...PERSONA, zoom: 25 })).toContain("*50");
+    expect(encodePersona({ ...PERSONA, zoom: 900 })).toContain("*300");
+    expect(encodePersona({ ...PERSONA, zoom: 100 })).toBe(
+      "sc:spine/idols/stand/1040260010/:smile1+lip_wait+face_smile",
+    );
+    expect(decodePersona("sc:spine/idols/stand/1040260010/:wait*999")?.zoom).toBe(300);
+    expect(decodePersona("sc:spine/idols/stand/1040260010/:wait*5")?.zoom).toBe(50);
+    expect(clampZoom(Number.NaN)).toBe(100);
+    expect(clampZoom(undefined)).toBe(100);
+    expect(clampZoom("140")).toBe(140);
   });
 
   test("the costume type is preserved (stand_costume vs stand)", () => {
@@ -104,6 +132,16 @@ describe("persona storage", () => {
     expect(loadPersona("Phoenix", storage)).toBeNull();
     savePersona("Luca", null, storage);
     expect(loadPersona("Luca", storage)).toBeNull();
+  });
+
+  test("persists a custom zoom but not the default", () => {
+    const storage = new FakeStorage();
+    savePersona("Luca", { ...PERSONA, zoom: 160 }, storage);
+    expect(loadPersona("luca", storage)).toEqual({ ...PERSONA, zoom: 160 });
+    savePersona("Luca", { ...PERSONA, zoom: 100 }, storage);
+    expect(loadPersona("luca", storage)).toEqual(PERSONA);
+    savePersona("Luca", { ...PERSONA, zoom: 9999 }, storage);
+    expect(loadPersona("luca", storage)?.zoom).toBe(300);
   });
 
   test("drops malformed entries and junk json", () => {

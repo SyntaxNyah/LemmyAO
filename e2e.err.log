@@ -1,0 +1,19 @@
+
+e2e\spine.e2e.ts:
+[aolib] unknown packet header 'FL' (no schema registered)
+  wire: FL#grouppair#%
+(pass) spine costumes > the settings viewer loads a dress list, previews a costume, and serves repeats from the cache [1856.49ms]
+[aolib] unknown packet header 'FL' (no schema registered)
+  wire: FL#grouppair#%
+(pass) spine costumes > courtroom spine characters render on their own canvas [998.43ms]
+[aolib] unknown packet header 'FL' (no schema registered)
+  wire: FL#grouppair#%
+(pass) spine costumes > characters can stream their costume from the ShinyColors API [1140.26ms]
+[aolib] unknown packet header 'FL' (no schema registered)
+  wire: FL#grouppair#%
+(pass) spine costumes > the Live2D tab turns a normal character into a streamed costume [5068.31ms]
+
+ 4 pass
+ 0 fail
+ 24 expect() calls
+Ran 4 tests across 1 file. [10.46s]

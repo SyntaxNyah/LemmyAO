@@ -24,13 +24,20 @@ export class SpinePreview {
   private scene: SpineScene | null = null;
   private asset: LoadedSpine | null = null;
   private checked = new Set<string>();
+  /** Zoom factor (1 = 100%) applied whenever the skeleton is fitted. */
+  private zoom = 1;
   /** Guards against an old costume finishing after a newer one was picked. */
   private generation = 0;
 
   /** Shows `urls` on `canvas`, replacing whatever was shown before. */
-  async show(canvas: HTMLCanvasElement, urls: Pick<SpineDataUrls, "json" | "atlas">): Promise<PreviewResult> {
+  async show(
+    canvas: HTMLCanvasElement,
+    urls: Pick<SpineDataUrls, "json" | "atlas">,
+    zoom = 1,
+  ): Promise<PreviewResult> {
     const generation = ++this.generation;
     this.dropAsset();
+    this.zoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
     // Reuse the PIXI app when the same canvas keeps serving the viewer; a new
     // costume is just a new skeleton on it.
     let scene = this.scene;
@@ -73,10 +80,25 @@ export class SpinePreview {
     }
   }
 
+  /** Changes the zoom factor (1 = 100%) and re-fits the current skeleton. */
+  setZoom(zoom: number): void {
+    this.zoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+    if (this.scene && this.asset) {
+      const canvas = this.scene.canvas;
+      fitSpine(
+        this.asset.spine,
+        Math.max(1, canvas.clientWidth || canvas.width),
+        Math.max(1, canvas.clientHeight || canvas.height),
+        0.92,
+        this.zoom,
+      );
+    }
+  }
+
   resize(width: number, height: number): void {
     if (!this.scene || !this.asset) return;
     this.scene.resize(width, height);
-    fitSpine(this.asset.spine, Math.max(1, width), Math.max(1, height));
+    fitSpine(this.asset.spine, Math.max(1, width), Math.max(1, height), 0.92, this.zoom);
   }
 
   /** Removes the current skeleton, keeping the PIXI app alive for the next one. */
