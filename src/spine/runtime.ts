@@ -36,6 +36,15 @@ const RUNTIMES: Record<SpineRuntimeVersion, SpineParserModule> = {
 
 type Fetcher = (url: string) => Promise<Response>;
 
+/**
+ * Backing-store multiplier for the spine canvas. Rendering at 2x the CSS size
+ * and letting the browser downsample it keeps zoomed personas crisp; the
+ * cost is ~4x fragment work on this canvas only (the PIXI app is lazy-loaded
+ * and 2D sessions never reach it). Capped at 3 so retina phones don't end up
+ * rendering at 8x.
+ */
+const SPINE_RENDER_SCALE = 2;
+
 /** A transparent PIXI application on a canvas we own. */
 export interface SpineScene {
   app: Application;
@@ -52,8 +61,9 @@ export function createSpineScene(canvas: HTMLCanvasElement): SpineScene {
     antialias: true,
     width: Math.max(1, canvas.clientWidth || canvas.width),
     height: Math.max(1, canvas.clientHeight || canvas.height),
-    // Render at device pixels for crispness; the stylesheet keeps the CSS size.
-    resolution: Math.min(2, Math.max(1, window.devicePixelRatio || 1)),
+    // Render well above CSS size so high zoom stays crisp; the stylesheet
+    // keeps the element at the slot's size and the browser downsamples.
+    resolution: Math.min(3, Math.max(2, (window.devicePixelRatio || 1) * SPINE_RENDER_SCALE)),
     autoDensity: false,
   });
   return {

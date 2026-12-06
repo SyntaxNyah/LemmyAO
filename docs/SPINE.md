@@ -111,7 +111,7 @@ pointing at the **Live2D tab** (next to Chatlog). The flow there:
    overlay per category** — `face_*`, `eye_*` and `lip_*` are separate radio
    groups; they merge cleanly with the body,
 4. the preview follows your picks — including the **Zoom** slider/number
-   (50–500%, default 100%); `wait` stays the idle state. Picking another
+   (50–999%, default 100%); `wait` stays the idle state. Picking another
    costume resets the zoom to 100%.
 
 Body clips that carry the ShinyColors `loop_start` event follow the sender's
@@ -124,7 +124,7 @@ and **hold their last frame** — they are meant to be seen briefly.
 The choice is saved per character (in your browser) and rides in every
 message's emote field as `sc:<costume path>:<body>+<overlays>`, with a
 non-default zoom appended as `*<percent>` (`…:talk+lip_wait*150`, clamped to
-50–500%). Every Live2D-capable client resolves that exact folder
+50–999%). Every Live2D-capable client resolves that exact folder
 (cache-first through the ShinyColors proxy), plays the animation mix and
 frames the rig at the same zoom: zooming grows the costume about its feet
 line, so the top of the slot (hats, ears) crops rather than the character

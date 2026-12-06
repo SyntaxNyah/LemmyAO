@@ -15,7 +15,7 @@ export type OverlayCategory = (typeof OVERLAY_CATEGORIES)[number];
 
 /** Zoom percent bounds: how much a costume may be scaled inside a slot. */
 export const ZOOM_MIN = 50;
-export const ZOOM_MAX = 500;
+export const ZOOM_MAX = 999;
 export const ZOOM_DEFAULT = 100;
 
 /** Rounds a zoom percent into range (100% when the value is unusable). */
@@ -103,6 +103,7 @@ export function decodePersona(emote: string | null | undefined): WirePersona | n
   if (!enzaId) return null;
   const rawParts = rest.slice(colon + 1).split("+");
   // A trailing `*<percent>` is the zoom, not part of the last animation name.
+  // Three digits cover the whole 50-999% range.
   let zoom = ZOOM_DEFAULT;
   const last = rawParts[rawParts.length - 1] ?? "";
   const zoomMatch = /\*(\d{1,3})$/.exec(last);

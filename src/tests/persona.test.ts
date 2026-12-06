@@ -70,17 +70,29 @@ describe("encodePersona / decodePersona", () => {
     });
   });
 
-  test("zoom is clamped to 50-500 and 100 is left off the wire", () => {
+  test("zoom is clamped to 50-999 and 100 is left off the wire", () => {
     expect(encodePersona({ ...PERSONA, zoom: 25 })).toContain("*50");
-    expect(encodePersona({ ...PERSONA, zoom: 900 })).toContain("*500");
+    expect(encodePersona({ ...PERSONA, zoom: 5000 })).toContain("*999");
     expect(encodePersona({ ...PERSONA, zoom: 100 })).toBe(
       "sc:spine/idols/stand/1040260010/:smile1+lip_wait+face_smile",
     );
-    expect(decodePersona("sc:spine/idols/stand/1040260010/:wait*999")?.zoom).toBe(500);
     expect(decodePersona("sc:spine/idols/stand/1040260010/:wait*5")?.zoom).toBe(50);
     expect(clampZoom(Number.NaN)).toBe(100);
     expect(clampZoom(undefined)).toBe(100);
     expect(clampZoom("140")).toBe(140);
+  });
+
+  test("the top of the range round-trips through the wire", () => {
+    expect(encodePersona({ ...PERSONA, zoom: 999 })).toBe(
+      "sc:spine/idols/stand/1040260010/:smile1+lip_wait+face_smile*999",
+    );
+    expect(decodePersona("sc:spine/idols/stand/1040260010/:talk+lip_wait*999")).toEqual({
+      enzaId: "1040260010",
+      path: "spine/idols/stand/1040260010/",
+      body: "talk",
+      overlays: ["lip_wait"],
+      zoom: 999,
+    });
   });
 
   test("the costume type is preserved (stand_costume vs stand)", () => {
@@ -141,7 +153,7 @@ describe("persona storage", () => {
     savePersona("Luca", { ...PERSONA, zoom: 100 }, storage);
     expect(loadPersona("luca", storage)).toEqual(PERSONA);
     savePersona("Luca", { ...PERSONA, zoom: 9999 }, storage);
-    expect(loadPersona("luca", storage)?.zoom).toBe(500);
+    expect(loadPersona("luca", storage)?.zoom).toBe(999);
   });
 
   test("drops malformed entries and junk json", () => {
