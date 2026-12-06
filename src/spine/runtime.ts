@@ -18,7 +18,7 @@ import * as spine41 from "@pixi-spine/runtime-4.1";
 import { cachedFetch, type SpineFetchOptions } from "./caching";
 import { readAnimations, readLoopStarts, type SpineAnimation } from "./animations";
 import { spineRuntimeVersion, type SpineRuntimeVersion } from "./spine-files";
-import { zoomSpineTransform } from "./zoom";
+import { zoomAboutPivot } from "./zoom";
 
 // The three runtime packages share one API surface but not one type identity.
 interface SpineParserModule {
@@ -209,9 +209,13 @@ export function applyDefaultSkin(spine: Spine): void {
 }
 
 /**
- * Scales and positions a skeleton inside a viewport. `zoom` (a factor, 1 =
- * 100%) grows the rig about its horizontal center and feet line, so a zoomed
- * costume crops at the top of the slot instead of floating or drifting.
+ * Scales and positions a skeleton inside a viewport.
+ *
+ * `zoom` (a factor, 1 = 100%) grows the rig about its horizontal center and
+ * its feet line. `pivotY`, when given, replaces the feet line as the vertical
+ * zoom pivot: the courtroom passes the chatbox's top edge here, so the zoom
+ * camera pivots on the visible band instead of the canvas bottom (which sits
+ * behind the textbox).
  */
 export function fitSpine(
   spine: Spine,
@@ -219,6 +223,7 @@ export function fitSpine(
   height: number,
   margin = 0.92,
   zoom = 1,
+  pivotY?: number,
 ): void {
   // Apply the current state so the bounds reflect the current pose, not the
   // bind pose the skeleton is constructed in.
@@ -231,13 +236,16 @@ export function fitSpine(
   const h = bounds.height > 0 ? bounds.height : Math.max(1, skeleton?.height ?? 1);
   const scale = Math.min(width / w, height / h) * margin;
   if (!Number.isFinite(scale) || scale <= 0) return;
-  const fit = zoomSpineTransform(
-    {
-      scale,
-      x: (width - w * scale) / 2 - bounds.x * scale,
-      y: (height - h * scale) / 2 - bounds.y * scale,
-    },
-    { x: bounds.x, y: bounds.y, width: w, height: h },
+  const base = {
+    scale,
+    x: (width - w * scale) / 2 - bounds.x * scale,
+    y: (height - h * scale) / 2 - bounds.y * scale,
+  };
+  const feet = base.y + (bounds.y + h) * scale;
+  const fit = zoomAboutPivot(
+    base,
+    base.x + (bounds.x + w / 2) * scale,
+    Number.isFinite(pivotY) ? pivotY! : feet,
     zoom,
   );
   spine.scale.set(fit.scale);

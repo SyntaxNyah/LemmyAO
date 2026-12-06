@@ -70,13 +70,13 @@ describe("encodePersona / decodePersona", () => {
     });
   });
 
-  test("zoom is clamped to 50-300 and 100 is left off the wire", () => {
+  test("zoom is clamped to 50-500 and 100 is left off the wire", () => {
     expect(encodePersona({ ...PERSONA, zoom: 25 })).toContain("*50");
-    expect(encodePersona({ ...PERSONA, zoom: 900 })).toContain("*300");
+    expect(encodePersona({ ...PERSONA, zoom: 900 })).toContain("*500");
     expect(encodePersona({ ...PERSONA, zoom: 100 })).toBe(
       "sc:spine/idols/stand/1040260010/:smile1+lip_wait+face_smile",
     );
-    expect(decodePersona("sc:spine/idols/stand/1040260010/:wait*999")?.zoom).toBe(300);
+    expect(decodePersona("sc:spine/idols/stand/1040260010/:wait*999")?.zoom).toBe(500);
     expect(decodePersona("sc:spine/idols/stand/1040260010/:wait*5")?.zoom).toBe(50);
     expect(clampZoom(Number.NaN)).toBe(100);
     expect(clampZoom(undefined)).toBe(100);
@@ -141,7 +141,7 @@ describe("persona storage", () => {
     savePersona("Luca", { ...PERSONA, zoom: 100 }, storage);
     expect(loadPersona("luca", storage)).toEqual(PERSONA);
     savePersona("Luca", { ...PERSONA, zoom: 9999 }, storage);
-    expect(loadPersona("luca", storage)?.zoom).toBe(300);
+    expect(loadPersona("luca", storage)?.zoom).toBe(500);
   });
 
   test("drops malformed entries and junk json", () => {

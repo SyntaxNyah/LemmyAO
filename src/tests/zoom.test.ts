@@ -1,8 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { zoomSpineTransform } from "../spine/zoom";
+import { zoomAboutPivot, zoomSpineTransform } from "../spine/zoom";
 
 const BOUNDS = { x: -10, y: 20, width: 200, height: 400 };
 const FIT = { scale: 0.5, x: 100, y: 50 };
+
+describe("zoomAboutPivot", () => {
+  test("zoom 1 is an exact no-op", () => {
+    expect(zoomAboutPivot(FIT, 120, 200, 1)).toEqual(FIT);
+  });
+
+  test("the pivot point stays fixed while everything scales around it", () => {
+    const zoomed = zoomAboutPivot(FIT, 120, 200, 2);
+    expect(zoomed.scale).toBeCloseTo(FIT.scale * 2, 10);
+    // The same local point under both fits must land on the pivot.
+    expect((120 - FIT.x) / FIT.scale).toBeCloseTo((120 - zoomed.x) / zoomed.scale, 10);
+    expect((200 - FIT.y) / FIT.scale).toBeCloseTo((200 - zoomed.y) / zoomed.scale, 10);
+  });
+
+  test("unusable zooms leave the fit untouched", () => {
+    expect(zoomAboutPivot(FIT, 120, 200, 0)).toEqual(FIT);
+    expect(zoomAboutPivot(FIT, 120, 200, Number.NaN)).toEqual(FIT);
+  });
+});
 
 describe("zoomSpineTransform", () => {
   test("zoom 1 is an exact no-op", () => {

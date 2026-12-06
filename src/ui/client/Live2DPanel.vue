@@ -149,8 +149,8 @@ async function selectCostume(asset: DressAsset, dressName: string) {
     label: dressName,
     body: "wait",
     overlays: [],
-    // Switching costumes keeps the zoom the player already dialed in.
-    zoom: persona.value?.zoom ?? ZOOM_DEFAULT,
+    // A new costume starts at 100%: the old zoom belonged to the old outfit.
+    zoom: ZOOM_DEFAULT,
   };
   persona.value = next;
   savePersona(name, next);

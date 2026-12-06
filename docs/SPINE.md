@@ -111,7 +111,8 @@ pointing at the **Live2D tab** (next to Chatlog). The flow there:
    overlay per category** — `face_*`, `eye_*` and `lip_*` are separate radio
    groups; they merge cleanly with the body,
 4. the preview follows your picks — including the **Zoom** slider/number
-   (50–300%, default 100%); `wait` stays the idle state.
+   (50–500%, default 100%); `wait` stays the idle state. Picking another
+   costume resets the zoom to 100%.
 
 Body clips that carry the ShinyColors `loop_start` event follow the sender's
 **Preanim** checkbox in the IC options: ticked, the intro plays and the clip
@@ -122,16 +123,18 @@ and **hold their last frame** — they are meant to be seen briefly.
 
 The choice is saved per character (in your browser) and rides in every
 message's emote field as `sc:<costume path>:<body>+<overlays>`, with a
-non-default zoom appended as `*<percent>` (`…:talk+lip_wait*150`). Every
-Live2D-capable client resolves that exact folder (cache-first through the
-ShinyColors proxy), plays the animation mix and frames the rig at the same
-zoom: zooming grows the costume from its feet line, so the top of the slot
-(hats, ears) crops rather than the character shrinking or floating. Older
-Live2D clients read the `*` suffix as part of the animation name, find no
-match and fall back to `wait` — nothing breaks. Clients without support only
-see the sprite name and show the missing sprite ("missingno"). The buttons in
-the tab update the preview immediately, and **Use sprites** clears the
-choice.
+non-default zoom appended as `*<percent>` (`…:talk+lip_wait*150`, clamped to
+50–500%). Every Live2D-capable client resolves that exact folder
+(cache-first through the ShinyColors proxy), plays the animation mix and
+frames the rig at the same zoom: zooming grows the costume about its feet
+line, so the top of the slot (hats, ears) crops rather than the character
+shrinking or floating. In the courtroom the zoom pivot is the **chatbox's top
+edge** — the visible bottom of the stage — so the first stretch of zoom isn't
+wasted behind the textbox. Older Live2D clients read the `*` suffix as part
+of the animation name, find no match and fall back to `wait` — nothing
+breaks. Clients without support only see the sprite name and show the
+missing sprite ("missingno"). The buttons in the tab update the preview
+immediately, and **Use sprites** clears the choice.
 
 ## ShinyColors costume viewer
 

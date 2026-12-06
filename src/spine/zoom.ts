@@ -19,6 +19,25 @@ export interface SpineTransform {
 }
 
 /**
+ * Applies a zoom factor to a fitted transform while keeping a chosen canvas
+ * point fixed: `fit` maps the pose onto the canvas, and the result maps it
+ * scaled by `zoom` around `(pivotX, pivotY)`. `zoom = 1` is an exact no-op.
+ */
+export function zoomAboutPivot(
+  fit: SpineTransform,
+  pivotX: number,
+  pivotY: number,
+  zoom: number,
+): SpineTransform {
+  if (!Number.isFinite(zoom) || zoom <= 0 || zoom === 1) return fit;
+  return {
+    scale: fit.scale * zoom,
+    x: pivotX - (pivotX - fit.x) * zoom,
+    y: pivotY - (pivotY - fit.y) * zoom,
+  };
+}
+
+/**
  * Applies a zoom factor to a fitted transform, keeping the pose's horizontal
  * center and its feet line fixed: zooming in grows the rig upward (hair and
  * ears may crop at the top of the slot) and never lifts it off the floor or
@@ -30,12 +49,11 @@ export function zoomSpineTransform(
   zoom: number,
 ): SpineTransform {
   if (!Number.isFinite(zoom) || zoom <= 0 || zoom === 1) return fit;
-  const centerX = fit.x + (bounds.x + bounds.width / 2) * fit.scale;
-  const feetY = fit.y + (bounds.y + bounds.height) * fit.scale;
-  const scale = fit.scale * zoom;
-  return {
-    scale,
-    x: centerX - (bounds.x + bounds.width / 2) * scale,
-    y: feetY - (bounds.y + bounds.height) * scale,
-  };
+  return zoomAboutPivot(
+    fit,
+    fit.x + (bounds.x + bounds.width / 2) * fit.scale,
+    fit.y + (bounds.y + bounds.height) * fit.scale,
+    zoom,
+  );
 }
+

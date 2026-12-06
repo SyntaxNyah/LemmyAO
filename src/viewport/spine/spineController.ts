@@ -62,8 +62,37 @@ export class SpineController {
   private resizeCanvas(): void {
     this.scene.resize(this.canvas.clientWidth, this.canvas.clientHeight);
     if (this.active) {
-      fitSpine(this.active.spine, this.canvas.clientWidth, this.canvas.clientHeight, 0.92, this.zoom);
+      fitSpine(
+        this.active.spine,
+        this.canvas.clientWidth,
+        this.canvas.clientHeight,
+        0.92,
+        this.zoom,
+        this.zoomFloor(),
+      );
     }
+  }
+
+  /**
+   * The chatbox's top edge, in canvas pixels: the visible bottom of the stage.
+   * Persona zoom pivots on this line instead of the canvas bottom, which sits
+   * behind the textbox — otherwise the first stretch of zoom happens where
+   * nobody can see it. Returns undefined (feet-pivot fallback) when the box
+   * isn't rendered or has no layout.
+   */
+  private zoomFloor(): number | undefined {
+    const height = this.canvas.clientHeight || this.canvas.height;
+    if (!height) return undefined;
+    const box = document.getElementById("client_chatcontainer");
+    if (!box) return undefined;
+    const boxRect = box.getBoundingClientRect();
+    if (!Number.isFinite(boxRect.height) || boxRect.height <= 0) return undefined;
+    const canvasRect = this.canvas.getBoundingClientRect();
+    const floor = boxRect.top - canvasRect.top;
+    if (!Number.isFinite(floor)) return undefined;
+    // Clamp inside the canvas: a collapsed or odd layout still yields a sane
+    // pivot rather than pinning the zoom off-screen.
+    return Math.min(height, Math.max(height * 0.4, floor));
   }
 
   /** The zoom factor carried by a message/persona (`undefined` = 100%). */

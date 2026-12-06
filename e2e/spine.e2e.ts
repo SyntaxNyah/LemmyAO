@@ -246,6 +246,8 @@ describe("spine costumes", () => {
     );
     await page.click('[data-live2d-costume="stand"]');
     await page.waitForSelector('[data-live2d-body="talk"]');
+    // A fresh costume starts back at 100% zoom.
+    expect(await page.$eval("[data-live2d-zoom]", (el) => (el as HTMLInputElement).value)).toBe("100");
     await page.click('[data-live2d-body="talk"]');
     expect(await page.$eval("[data-live2d-current]", (el) => el.textContent)).toContain("talk");
 

@@ -15,7 +15,7 @@ export type OverlayCategory = (typeof OVERLAY_CATEGORIES)[number];
 
 /** Zoom percent bounds: how much a costume may be scaled inside a slot. */
 export const ZOOM_MIN = 50;
-export const ZOOM_MAX = 300;
+export const ZOOM_MAX = 500;
 export const ZOOM_DEFAULT = 100;
 
 /** Rounds a zoom percent into range (100% when the value is unusable). */
