@@ -183,7 +183,10 @@ const prepareSpineModel = async (
   const persona = decodePersona(chatmsg.sprite);
   if (persona) {
     const controller = await getSpineController();
-    return controller ? controller.preloadStreamed(AO_HOST, chatmsg.name, persona, hasPreanim) : null;
+    // Personas have no separate preanim clip: the Preanim checkbox shows up
+    // as the wire's emote_modifier, and it asks for the clip's intro.
+    const playIntro = chatmsg.emote_modifier === EmoteModifier.preanim;
+    return controller ? controller.preloadStreamed(AO_HOST, chatmsg.name, persona, playIntro) : null;
   }
 
   const format = modelFormat(char.model);
