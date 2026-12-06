@@ -120,9 +120,6 @@ async function loadDresslist() {
   try {
     costumes.value = await fetchDresslist(idol);
     status.value = costumes.value.length ? "Pick a costume below." : "That idol has no costumes.";
-    // Land on the costume view: a character selection jumps straight here.
-    await nextTick();
-    panelEl.value?.scrollTo({ top: 0 });
   } catch (failure) {
     costumes.value = [];
     status.value = failure instanceof Error ? failure.message : "Could not load the dress list.";
@@ -172,6 +169,10 @@ async function showPersona(selection: SpinePersona) {
     persona.value = normalized;
     if (character.value) savePersona(character.value.name, normalized);
     status.value = "";
+    // Preview first: after picking a costume, jump back to the top so the
+    // preview and animation buttons are in view.
+    await nextTick();
+    panelEl.value?.scrollTo({ top: 0 });
   } catch (failure) {
     if (current !== generation) return;
     animations.value = [];
@@ -242,46 +243,12 @@ onBeforeUnmount(() => {
     </p>
     <template v-else>
       <p class="muted" data-live2d-current>
-        Your messages render
-        <strong>{{ persona?.label || "no costume yet" }}</strong>
         <template v-if="persona">
-          with the <strong>{{ persona.body }}</strong> animation<template v-if="persona.overlays.length">
-            plus {{ persona.overlays.join(", ") }}</template>.
+          <strong>{{ persona.label }}</strong> · {{ persona.body }}<template v-if="persona.overlays.length"> + {{ persona.overlays.join(", ") }}</template>
         </template>
-        <template v-else>.</template>
-        Live2D-capable clients stream her from the ShinyColors API; others get the missing sprite.
+        <template v-else>No costume picked yet — choose one below.</template>
       </p>
-      <div class="inline">
-        <select
-          v-model="idolId"
-          class="input"
-          aria-label="ShinyColors idol"
-          data-live2d-idol
-          @change="loadDresslist"
-        >
-          <option value="">Choose an idol…</option>
-          <option v-for="idol in idols" :key="idol.idolId" :value="idol.idolId">{{ idolLabel(idol) }}</option>
-        </select>
-        <button class="btn" :disabled="!persona" data-live2d-clear @click="clearPersona">Use sprites</button>
-      </div>
       <p v-if="status" :class="error ? 'danger-text' : 'muted'" role="status" data-live2d-status>{{ status }}</p>
-      <div v-if="costumes.length" class="costumes">
-        <div v-for="entry in costumes" :key="entry.enzaId + entry.dressName" class="dress">
-          <span class="field-label">{{ entry.dressName }}</span>
-          <div class="buttons">
-            <button
-              v-for="asset in entry.assets"
-              :key="asset.path"
-              class="btn"
-              :class="{ 'btn-primary': persona?.path === asset.path }"
-              :data-live2d-costume="asset.type"
-              @click="selectCostume(asset, entry.dressName)"
-            >
-              {{ dressLabel(asset.type) }}
-            </button>
-          </div>
-        </div>
-      </div>
       <canvas ref="canvas" class="preview" aria-label="Live2D preview"></canvas>
       <template v-if="animations.length">
         <section class="group">
@@ -299,9 +266,10 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </section>
-        <section v-for="group in overlayGroups" :key="group.category" class="group">
-          <h3>{{ group.label }} <span class="muted">(one, merges with the body)</span></h3>
-          <div class="checks">
+        <section v-if="overlayGroups.length" class="group">
+          <h3>Overlays <span class="muted">(one per row, merges with the body)</span></h3>
+          <div v-for="group in overlayGroups" :key="group.category" class="check-row">
+            <span class="field-label">{{ group.label }}</span>
             <label class="check">
               <input
                 type="radio"
@@ -325,6 +293,39 @@ onBeforeUnmount(() => {
           </div>
         </section>
       </template>
+      <section class="group">
+        <h3>Costume</h3>
+        <div class="inline">
+          <select
+            v-model="idolId"
+            class="input"
+            aria-label="ShinyColors idol"
+            data-live2d-idol
+            @change="loadDresslist"
+          >
+            <option value="">Choose an idol…</option>
+            <option v-for="idol in idols" :key="idol.idolId" :value="idol.idolId">{{ idolLabel(idol) }}</option>
+          </select>
+          <button class="btn" :disabled="!persona" data-live2d-clear @click="clearPersona">Use sprites</button>
+        </div>
+        <div v-if="costumes.length" class="costumes">
+          <div v-for="entry in costumes" :key="entry.enzaId + entry.dressName" class="dress">
+            <span class="field-label">{{ entry.dressName }}</span>
+            <div class="buttons">
+              <button
+                v-for="asset in entry.assets"
+                :key="asset.path"
+                class="btn"
+                :class="{ 'btn-primary': persona?.path === asset.path }"
+                :data-live2d-costume="asset.type"
+                @click="selectCostume(asset, entry.dressName)"
+              >
+                {{ dressLabel(asset.type) }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
     </template>
   </div>
 </template>
@@ -401,6 +402,17 @@ h3 {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.check-row .field-label {
+  min-width: 44px;
 }
 
 .field-label {

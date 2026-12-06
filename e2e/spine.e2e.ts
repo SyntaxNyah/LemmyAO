@@ -223,7 +223,7 @@ describe("spine costumes", () => {
     // "Use sprites" must not brick the tab: the same panel keeps working.
     await page.click("[data-live2d-clear]");
     await page.waitForFunction(() =>
-      document.querySelector("[data-live2d-current]")?.textContent?.includes("no costume yet"),
+      document.querySelector("[data-live2d-current]")?.textContent?.toLowerCase().includes("no costume picked"),
     );
     await page.click('[data-live2d-costume="stand"]');
     await page.waitForSelector('[data-live2d-body="talk"]');
