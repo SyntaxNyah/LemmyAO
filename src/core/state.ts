@@ -133,6 +133,8 @@ export interface State {
     testimony: RTAnimation | null;
     timers: Record<number, Timer>;
     music: Record<string, { track: string; looping: boolean }>;
+    /** The music channel was stopped locally; the next announced track resumes it. */
+    musicStopped: boolean;
   };
   self: {
     charId: number;
@@ -189,6 +191,7 @@ export function initialState(assetHost = ""): State {
       testimony: null,
       timers: {},
       music: {},
+      musicStopped: false,
     },
     self: { charId: -1, areaId: 0, character: null, characterLoad: "idle", emoteIndex: 0, position: "", side: null, judgeControls: "by_position", moderator: false, muted: [] },
   };

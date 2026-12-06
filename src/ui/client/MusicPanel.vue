@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { state } from "../../core/state";
 import { isAudio } from "../../core/protocol";
 import { playMusic } from "../../core/commands";
+import { stopMusic } from "../../viewport/utils/playMusic";
 
 /** "music/Trial ~ Cornered.opus" -> "Trial ~ Cornered" */
 const trackTitle = (track: string) =>
@@ -18,6 +19,7 @@ interface Section {
 
 const query = ref("");
 const nowPlaying = computed(() => state.court.music.music);
+const stopped = computed(() => state.court.musicStopped);
 
 const sections = computed<Section[]>(() => {
   const q = query.value.trim().toLowerCase();
@@ -44,12 +46,27 @@ const isPlaying = (track: string) => nowPlaying.value?.track === track;
 <template>
   <div class="music">
     <section class="now" aria-live="polite">
-      <span class="now-label">Now playing</span>
-      <strong v-if="nowPlaying?.track" class="now-title">
-        {{ trackTitle(nowPlaying.track) }}
-        <span v-if="nowPlaying.looping" class="loop" title="Looping">⟳</span>
-      </strong>
-      <span v-else class="muted">Nothing</span>
+      <div class="now-text">
+        <span class="now-label">Now playing</span>
+        <strong v-if="nowPlaying?.track && !stopped" class="now-title">
+          {{ trackTitle(nowPlaying.track) }}
+          <span v-if="nowPlaying.looping" class="loop" title="Looping">⟳</span>
+        </strong>
+        <span v-else-if="nowPlaying?.track" class="muted">Stopped</span>
+        <span v-else class="muted">Nothing</span>
+      </div>
+      <button
+        class="stop"
+        type="button"
+        :disabled="!nowPlaying?.track || stopped"
+        :title="stopped ? 'Music stopped until the next song' : 'Stop music until the next song'"
+        aria-label="Stop music"
+        @click="stopMusic()"
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+        </svg>
+      </button>
     </section>
 
     <input
@@ -93,12 +110,53 @@ const isPlaying = (track: string) => nowPlaying.value?.track === track;
 
 .now {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
+}
+
+.now-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Small icon button; it grows to a proper touch target on phones. */
+.stop {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.stop:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--surface-hover);
+  color: var(--danger);
+}
+
+.stop:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .stop {
+    width: var(--tap);
+    height: var(--tap);
+  }
 }
 
 .now-label {
