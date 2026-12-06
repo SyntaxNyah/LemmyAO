@@ -128,7 +128,7 @@ describe("spine costumes", () => {
     const names = await page.$$eval("[data-spine-animations] .check", (labels) =>
       labels.map((label) => label.textContent?.trim()),
     );
-    expect(names).toEqual(["wait", "talk", "lip_wait", "face_smile"]);
+    expect(names).toEqual(["wait", "talk", "lip_wait", "face_smile", "dance"]);
     // Like the source viewer: `wait` starts checked (and playing).
     expect(
       await page.$eval("[data-spine-animations] .check input", (box) => (box as HTMLInputElement).checked),
@@ -218,5 +218,12 @@ describe("spine costumes", () => {
     await page.waitForSelector('[data-live2d-body="talk"]');
     await page.click('[data-live2d-body="talk"]');
     expect(await page.$eval("[data-live2d-current]", (el) => el.textContent)).toContain("talk");
+
+    // A clip with a loop_start event keeps looping its authored segment after
+    // the intro instead of snapping to the wait idle.
+    await page.click('[data-live2d-body="dance"]');
+    await settle(2400); // past the clip's end
+    expect(await page.$eval("[data-live2d-current]", (el) => el.textContent)).toContain("dance");
+    expect(await page.$(".live2d canvas")).not.toBeNull();
   }, 90000);
 });

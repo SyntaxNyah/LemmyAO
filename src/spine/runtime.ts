@@ -80,6 +80,8 @@ export interface LoadSpineOptions {
 export interface LoadedSpine {
   spine: Spine;
   animations: SpineAnimation[];
+  /** First `loop_start` event time (seconds) per animation, learned while playing. */
+  loopStarts: Map<string, number>;
   /** The skeleton's `skeleton.spine` version string ("" when missing). */
   version: string;
   destroy(): void;
@@ -175,6 +177,7 @@ export async function loadSpine(options: LoadSpineOptions): Promise<LoadedSpine>
   return {
     spine,
     animations: readAnimations(skeletonData),
+    loopStarts: new Map<string, number>(),
     version,
     destroy(): void {
       spine.destroy({ children: true });

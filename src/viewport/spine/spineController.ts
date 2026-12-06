@@ -36,6 +36,8 @@ export class SpineController {
   private models = new Map<string, Promise<LoadedSpine | null>>();
   private active: LoadedSpine | null = null;
   private playingEmote: SpineInfo | null = null;
+  /** The persona body animation whose end should restart from its loop_start. */
+  private personaLoop: { asset: LoadedSpine; animation: string } | null = null;
   private talking = false;
   /** The persona already animates the mouth (a lip_ overlay): no talk layer. */
   private talkSuppressed = false;
@@ -171,22 +173,35 @@ export class SpineController {
     const state = asset.spine.state;
     state.clearTracks();
     (asset.spine.skeleton as { setToSetupPose?: () => void }).setToSetupPose?.();
+    this.personaLoop = null;
 
     if (info.animation) {
-      // A persona: one body animation (once, settling into the `wait` idle)
-      // plus any face_/lip_/eye_ overlays, which merge cleanly on their own
-      // tracks. Two body animations would fight, so only one ever plays.
+      // A persona: one body animation plus any face_/lip_/eye_ overlays, which
+      // merge cleanly on their own tracks. Two body animations would fight.
       const idle = resolveAnimation(asset.animations, "wait");
       const body = findAnimation(asset.animations, info.animation) ?? idle;
-      if (body && idle && body !== idle) {
-        state.setAnimation(0, body, false);
-        state.addAnimation(0, idle, true, 0);
-      } else if (body) {
-        state.setAnimation(0, body, true);
-      }
       const overlays = info.overlays ?? [];
       overlays.forEach((name, track) => state.setAnimation(1 + track, name, true));
       this.talkSuppressed = overlays.some((name) => /^lip_/i.test(name));
+
+      if (!body || body === idle) {
+        if (body) state.setAnimation(0, body, true);
+      } else {
+        // The clip's `loop_start` event marks where it repeats: play the intro
+        // once, then keep looping from that point instead of snapping to wait.
+        // (Learned on the first play; known clips skip straight to the loop.)
+        const loopStart = asset.loopStarts.get(body);
+        const track = state.setAnimation(0, body, false);
+        // Remember the body so its end can restart the loop segment (or fall
+        // back to the idle when the clip has no loop_start).
+        this.personaLoop = { asset, animation: body };
+        if (loopStart !== undefined) {
+          if (track) (track as { trackTime?: number }).trackTime = loopStart;
+        } else if (idle) {
+          // Fallback if the clip has no loop_start: settle back into the idle.
+          state.addAnimation(0, idle, true, 0);
+        }
+      }
     } else {
       this.talkSuppressed = false;
       const base = resolveAnimation(asset.animations, info.emote);
@@ -221,6 +236,7 @@ export class SpineController {
   hide(): void {
     this.talking = false;
     this.talkSuppressed = false;
+    this.personaLoop = null;
     this.playingEmote = null;
     if (this.active) {
       this.active.spine.state.clearTracks();
@@ -242,16 +258,23 @@ export class SpineController {
         // `model = shinycolors:<enzaId|idolId|path>`: the costume is resolved
         // through the (cached) dress-list API and its files stream from the
         // ShinyColors host through the same-origin proxy, cache-first.
+        let asset: LoadedSpine;
         if (modelFile.toLowerCase().startsWith("shinycolors:")) {
           const costume = await resolveShinyCostume(modelFile);
-          return await loadSpine({ jsonUrl: costume.urls.json, atlasUrl: costume.urls.atlas });
+          asset = await loadSpine({ jsonUrl: costume.urls.json, atlasUrl: costume.urls.atlas });
+        } else {
+          const folder = this.characterFolder(charName);
+          const jsonUrl = `${folder}${encodeURI(modelFile)}`;
+          // AO asset hosts are fetched directly (no viewer cache here); the
+          // files have the same cross-origin requirement as MMD models.
+          asset = await loadSpine({
+            jsonUrl,
+            atlasUrl: jsonUrl.replace(/\.json$/i, ".atlas"),
+            fetch: (url) => fetch(url),
+          });
         }
-        const folder = this.characterFolder(charName);
-        const jsonUrl = `${folder}${encodeURI(modelFile)}`;
-        const atlasUrl = jsonUrl.replace(/\.json$/i, ".atlas");
-        // AO asset hosts are fetched directly (no viewer cache here); the
-        // files have the same cross-origin requirement as MMD models.
-        return await loadSpine({ jsonUrl, atlasUrl, fetch: (url) => fetch(url) });
+        this.watchAnimations(asset);
+        return asset;
       } catch (error) {
         console.warn(`Failed to load the spine model for ${charName}:`, error);
         return null;
@@ -260,5 +283,39 @@ export class SpineController {
 
     this.models.set(key, promise);
     return promise;
+  }
+
+  /**
+   * Learns each clip's `loop_start` event time (seconds) and restarts a
+   * persona body from that point when the clip ends, so emotes loop in their
+   * authored segment instead of snapping back to the idle mid-gesture.
+   */
+  private watchAnimations(asset: LoadedSpine): void {
+    asset.spine.state.addListener({
+      event: (entry, event) => {
+        const name = (event as { data?: { name?: string } } | null)?.data?.name;
+        const track = entry as { animation?: { name?: string }; trackTime?: number } | null;
+        const animation = track?.animation?.name;
+        if (name === "loop_start" && animation) {
+          asset.loopStarts.set(animation, Math.max(0, track?.trackTime ?? 0));
+        }
+      },
+      complete: (entry) => this.onBodyComplete(asset, entry as unknown),
+    });
+  }
+
+  private onBodyComplete(asset: LoadedSpine, entry: unknown): void {
+    const track = entry as { trackIndex?: number; animation?: { name?: string } } | null;
+    if ((track?.trackIndex ?? 0) !== 0) return;
+    const loop = this.personaLoop;
+    if (!loop || loop.asset !== asset || loop.animation !== track?.animation?.name) return;
+    const loopStart = asset.loopStarts.get(loop.animation);
+    if (loopStart === undefined) {
+      // The clip had no loop point: the queued idle takes over.
+      this.personaLoop = null;
+      return;
+    }
+    const next = asset.spine.state.setAnimation(0, loop.animation, false);
+    if (next) (next as { trackTime?: number }).trackTime = loopStart;
   }
 }

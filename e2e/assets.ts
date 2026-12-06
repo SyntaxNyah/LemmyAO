@@ -98,11 +98,17 @@ export function spineSkeleton() {
     bones: [{ name: "root" }],
     slots: [{ name: "body", bone: "root", attachment: "body" }],
     skins: { default: { body: { body: { x: 0, y: 0, width: 100, height: 100 } } } },
+    events: { loop_start: {} },
     animations: {
       wait: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 1, angle: 2 }] } } },
       talk: { bones: { root: { rotate: [{ time: 0, angle: -2 }, { time: 0.5, angle: 2 }] } } },
       lip_wait: { bones: { root: { rotate: [{ time: 0, angle: -1 }, { time: 0.4, angle: 1 }] } } },
       face_smile: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 0.5, angle: 1 }] } } },
+      // A gesture clip with the ShinyColors-style loop marker at 0.5s.
+      dance: {
+        events: [{ time: 0.5, name: "loop_start" }],
+        bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 1.6, angle: 4 }] } },
+      },
     },
   });
 }
