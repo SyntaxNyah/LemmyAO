@@ -74,6 +74,46 @@ must allow cross-origin reads for the client's origin (same requirement as
 MMD models and APNG preanims). Sprites are loaded as images and are more
 forgiving.
 
+## The Live2D tab (streamed ShinyColors costumes)
+
+Characters work two ways, and both stay supported:
+
+1. **Self-hosted files** — `model = data.json` with `data.json`/`data.atlas`/
+   the texture in the character folder (see above). Nothing leaves your host.
+2. **Streamed from the ShinyColors database** — the client resolves the
+   costume through the dress-list API (cached) and streams the files through
+   the same `/shinycolors/` proxy:
+
+```ini
+[Options]
+; the exact costume (enza ID):
+model = shinycolors:1040260010
+
+; …or the idol's first stand costume:
+; model = shinycolors:26
+
+; …or a costume folder directly (no dress-list call):
+; model = shinycolors:spine/idols/stand_costume/1040260010/
+```
+
+For a streamed character the sprite emote grid is replaced by a note
+pointing at the **Live2D tab** (next to Chatlog). The tab is where you pick
+what your messages show, for any character — a streamed one, or a normal AO
+character you want to "overwrite" with a costume:
+
+- **one body animation** (`wait`, `smile1`, …) — body animations can't be
+  combined, so it's a single choice;
+- **any overlays** among the `face_`/`lip_`/`eye_` clips, which merge cleanly
+  with the body and with each other;
+- a live preview; `wait` stays the idle state between emotes.
+
+The choice is saved per character (in your browser) and rides in every
+message's emote field as `sc:<enzaId>:<body>+<overlay>…`. Every
+Live2D-capable client decodes it, fetches the same costume (cache-first) and
+plays the animation mix; clients without support only see the sprite name and
+show the missing sprite ("missingno"). The buttons in the tab update the
+preview immediately, and **Use sprites** clears the choice.
+
 ## ShinyColors costume viewer
 
 Settings → **Spine viewer** previews any ShinyColors costume without

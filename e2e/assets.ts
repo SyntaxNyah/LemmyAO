@@ -101,6 +101,8 @@ export function spineSkeleton() {
     animations: {
       wait: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 1, angle: 2 }] } } },
       talk: { bones: { root: { rotate: [{ time: 0, angle: -2 }, { time: 0.5, angle: 2 }] } } },
+      lip_wait: { bones: { root: { rotate: [{ time: 0, angle: -1 }, { time: 0.4, angle: 1 }] } } },
+      face_smile: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 0.5, angle: 1 }] } } },
     },
   });
 }

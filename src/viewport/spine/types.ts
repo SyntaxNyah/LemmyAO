@@ -19,4 +19,13 @@ export interface SpineInfo {
   playPreanim: boolean;
   /** The intro's length in ms (0 when there is none); talking waits for it. */
   preanimDurationMs: number;
+  /**
+   * A Live2D persona's chosen emote: played once over the `wait` idle.
+   * Null for plain models, which use the emote/preanim mapping instead.
+   */
+  animation?: string | null;
+  /** `face_`/`lip_`/`eye_` overlays layered over the body animation. */
+  overlays?: string[] | null;
+  /** The streamed costume folder a persona resolved to, or null. */
+  costumePath?: string | null;
 }

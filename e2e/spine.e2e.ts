@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
 import { png, spineSkeleton, SPINE_ATLAS } from "./assets";
-import { joinAs, launch, openClient, say, settle, startServer, type Server } from "./harness";
+import { joinAs, launch, openClient, say, settle, startServer, wires, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -10,8 +10,8 @@ let browser: Browser;
 const WEBGL_ARGS = ["--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"];
 
 const DRESS_API = "https://api.shinycolors.moe/spine/dresslist?idolId=26";
-const STAND_PATH = "spine/idols/stand/9999990010/";
-const CB_PATH = "spine/idols/cb/9999990010/";
+const STAND_PATH = "spine/idols/stand/1040260010/";
+const CB_PATH = "spine/idols/cb/1040260010/";
 
 const DRESSLIST = [
   {
@@ -24,7 +24,7 @@ const DRESSLIST = [
     },
     idolId: 26,
     dressName: "Test Idol",
-    enzaId: "9999990010",
+    enzaId: "1040260010",
     dressType: "P_SSR",
   },
 ];
@@ -41,12 +41,13 @@ function costumeStubs(): Record<string, unknown> {
   return stubs;
 }
 
-/** The courtroom test character: a char.ini declaring `model = data.json`. */
-function spineCharacterStubs(): Record<string, unknown> {
+/** The courtroom test character; `model` picks local files or the API stream. */
+function spineCharacterStubs(model = "data.json"): Record<string, unknown> {
   const base = `${server.url}/characters/spinetest/`;
   return {
+    ...costumeStubs(),
     [`${base}char.ini`]:
-      "[Options]\nname = SpineTest\nshowname = SpineTest\nside = def\nblips = male\nmodel = data.json\n\n[Emotions]\nnumber = 2\n1 = Normal#-#normal#0#1\n2 = Wait#wait#wait#1#1\n",
+      `[Options]\nname = SpineTest\nshowname = SpineTest\nside = def\nblips = male\nmodel = ${model}\n\n[Emotions]\nnumber = 2\n1 = Normal#-#normal#0#1\n2 = Wait#wait#wait#1#1\n`,
     [`${base}(a)normal.png`]: png([0, 200, 0]),
     [`${base}(b)normal.png`]: png([0, 0, 200]),
     [`${base}wait.apng`]: png([0, 150, 150]),
@@ -98,7 +99,7 @@ describe("spine costumes", () => {
     const page = await openClient(browser, server, { stubs: costumeStubs() });
     watchPage(page);
     const apiHits = requestLog(page, "api.shinycolors.moe");
-    const costumeHits = requestLog(page, "9999990010");
+    const costumeHits = requestLog(page, "1040260010");
     await joinAs(page, "Phoenix");
     await openSettings(page);
 
@@ -127,7 +128,7 @@ describe("spine costumes", () => {
     const names = await page.$$eval("[data-spine-animations] .check", (labels) =>
       labels.map((label) => label.textContent?.trim()),
     );
-    expect(names).toEqual(["wait", "talk"]);
+    expect(names).toEqual(["wait", "talk", "lip_wait", "face_smile"]);
     // Like the source viewer: `wait` starts checked (and playing).
     expect(
       await page.$eval("[data-spine-animations] .check input", (box) => (box as HTMLInputElement).checked),
@@ -164,5 +165,48 @@ describe("spine costumes", () => {
       const img = document.querySelector("#client_def_char > img") as HTMLImageElement | null;
       return !!img && img.src.startsWith("data:");
     });
+  }, 90000);
+
+  test("characters can stream their costume from the ShinyColors API", async () => {
+    const page = await openClient(browser, server, {
+      stubs: spineCharacterStubs("shinycolors:1040260010"),
+    });
+    watchPage(page);
+    const costumeHits = requestLog(page, "1040260010");
+    await joinAs(page, "SpineTest");
+    // A live2d-model character hides the sprite grid and points at the tab.
+    expect(await page.$(".emotes")).toBeNull();
+    expect(await page.$("[data-live2d-note]")).not.toBeNull();
+    await say(page, "Objection!");
+    await page.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
+    // The dress list resolved the costume and streamed its three data files.
+    expect(costumeHits).toHaveLength(3);
+  }, 90000);
+
+  test("the Live2D tab turns a normal character into a streamed costume", async () => {
+    const page = await openClient(browser, server, { stubs: costumeStubs() });
+    watchPage(page);
+    await joinAs(page, "Phoenix");
+    // Normal characters keep their sprite grid until a persona is picked.
+    expect(await page.$(".emotes .tile")).not.toBeNull();
+    await page.$eval('[data-tab="live2d"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
+    await page.click('[data-tab="live2d"]');
+    await page.type("[data-live2d-idol]", "26");
+    await page.click("[data-live2d-load]");
+    await page.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length === 2);
+    await page.click('[data-live2d-costume="stand"]');
+    await page.waitForSelector('[data-live2d-body="talk"]');
+    // One body animation, plus a lip_ overlay that merges with it.
+    await page.click('[data-live2d-body="talk"]');
+    const overlay = await page.$(".live2d .checks input");
+    expect(overlay).not.toBeNull();
+    await overlay!.click();
+    await say(page, "Objection!");
+    await page.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
+    // Every supporting client learns the costume and animation from the wire.
+    const wire = wires(page).find(
+      (line) => line.startsWith("C: MS#") && line.includes("sc:1040260010:talk+lip_wait"),
+    );
+    expect(wire).toBeDefined();
   }, 90000);
 });

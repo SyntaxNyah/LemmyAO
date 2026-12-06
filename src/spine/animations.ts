@@ -28,6 +28,14 @@ export function readAnimations(skeletonData: unknown): SpineAnimation[] {
 export const TALK_ANIMATION_NAMES = ["talk", "talking", "lip_wait", "mouth"];
 
 /**
+ * `face_`/`lip_`/`eye_` clips are overlay layers (they merge cleanly with a
+ * body animation); everything else poses the body and must play alone.
+ */
+export function isOverlayAnimation(name: string): boolean {
+  return /^(face|lip|eye)_/i.test(String(name ?? ""));
+}
+
+/**
  * A char.ini anim stem ("normal", or a legacy "normal.png") as the matching
  * animation name, without fallbacks: null when the skeleton has no such
  * animation. Comparison is case-insensitive because AO lowercases its tags.
@@ -83,3 +91,4 @@ export function defaultCheckedAnimations(animations: readonly SpineAnimation[]):
   if (wait) return [wait.name];
   return animations.length > 0 ? [animations[0].name] : [];
 }
+

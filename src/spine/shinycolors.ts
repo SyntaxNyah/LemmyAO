@@ -116,3 +116,91 @@ export async function fetchDresslist(
   const response = await cachedFetch(dresslistUrl(idolId), options);
   return parseDresslist(await response.json());
 }
+
+// --- streaming ShinyColors costumes as characters -------------------------
+
+export type ShinyModel =
+  /** An enza ID, e.g. `1040260010`: the exact costume. */
+  | { kind: "enza"; enzaId: string }
+  /** An idol ID, e.g. `26`: that idol's first stand costume. */
+  | { kind: "idol"; idolId: string }
+  /** A costume folder under /shinycolors/, e.g. `spine/idols/stand/1040260010/`. */
+  | { kind: "path"; path: string };
+
+const SHINY_PREFIX = "shinycolors:";
+
+/**
+ * Parses a char.ini `model = shinycolors:<...>` spec. Accepts an enza ID
+ * (10-digit costume ID), an idol ID (short number), or a costume folder path.
+ */
+export function parseShinyModel(model: string): ShinyModel | null {
+  const value = String(model ?? "").trim();
+  if (!value.toLowerCase().startsWith(SHINY_PREFIX)) return null;
+  const rest = value.slice(SHINY_PREFIX.length).trim();
+  if (!rest) return null;
+  if (rest.includes("/")) return { kind: "path", path: rest };
+  if (!/^\d+$/.test(rest)) return null;
+  return rest.length >= 6 ? { kind: "enza", enzaId: rest } : { kind: "idol", idolId: rest };
+}
+
+/** The idol a costume ID belongs to (enza IDs embed it, e.g. 1040**26**0010). */
+export function idolIdFromEnzaId(enzaId: string): string | null {
+  const digits = String(enzaId ?? "").replace(/\D/g, "");
+  if (digits.length < 6) return null;
+  const idolId = String(Number(digits.slice(3, 6)));
+  return idolId === "0" || !/^\d+$/.test(idolId) ? null : idolId;
+}
+
+/** Costume folders to prefer when a spec names more than one candidate. */
+const TYPE_PREFERENCE = ["stand", "stand_costume", "cb", "cb_costume"];
+
+export interface ResolvedCostume {
+  urls: SpineDataUrls;
+  path: string;
+  dressName: string;
+  type: string;
+}
+
+/**
+ * Resolves a `shinycolors:` spec to the three data URLs. For enza/idol specs
+ * the (cached) dress list is consulted first; the costume files themselves
+ * stream through the same-origin proxy and the shared cache.
+ */
+export async function resolveShinyCostume(
+  model: string,
+  options: SpineFetchOptions = {},
+): Promise<ResolvedCostume> {
+  const parsed = parseShinyModel(model);
+  if (!parsed) throw new Error(`Not a ShinyColors model: ${model}`);
+
+  if (parsed.kind === "path") {
+    return { urls: spineDataUrls(parsed.path), path: parsed.path, dressName: parsed.path, type: "path" };
+  }
+
+  const idolId = parsed.kind === "idol" ? parsed.idolId : idolIdFromEnzaId(parsed.enzaId);
+  if (!idolId) {
+    throw new Error(`Could not work out the idol for ${model}; use shinycolors:spine/idols/... instead.`);
+  }
+  const entries = await fetchDresslist(idolId, options);
+  const candidates = entries.flatMap((entry) =>
+    entry.assets.map((asset) => ({ ...asset, dressName: entry.dressName })),
+  );
+  const matching =
+    parsed.kind === "enza"
+      ? candidates.filter((asset) => asset.path.includes(`/${parsed.enzaId}/`))
+      : candidates;
+  if (matching.length === 0) throw new Error(`The dress list has no costume for ${model}.`);
+
+  const rank = (type: string) => {
+    const index = TYPE_PREFERENCE.indexOf(type);
+    return index === -1 ? TYPE_PREFERENCE.length : index;
+  };
+  // Stable sort: the earliest costume on the list wins between equal types.
+  const best = [...matching].sort((a, b) => rank(a.type) - rank(b.type))[0];
+  return {
+    urls: spineDataUrls(best.path),
+    path: best.path,
+    dressName: best.dressName,
+    type: best.type,
+  };
+}

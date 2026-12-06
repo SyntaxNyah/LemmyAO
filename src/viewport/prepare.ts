@@ -15,6 +15,7 @@ import { getMmdController } from "./mmd";
 import type { Model3dInfo } from "./mmd/types";
 import { getSpineController } from "./spine";
 import type { SpineInfo } from "./spine/types";
+import { decodePersona } from "../spine/persona";
 import { characterInfo, modelFormat, type CharacterInfo } from "../core/character";
 
 const SOUND_SENTINELS = new Set(["", "0", "1"]);
@@ -177,7 +178,16 @@ const prepareSpineModel = async (
   chatmsg: ChatMsg,
   hasPreanim: boolean,
 ): Promise<SpineInfo | null> => {
-  if (modelFormat(char.model) !== "spine") return null;
+  // A Live2D persona rides in the emote field: every supporting client
+  // streams that costume from the API, whatever the char.ini model says.
+  const persona = decodePersona(chatmsg.sprite);
+  if (persona) {
+    const controller = await getSpineController();
+    return controller ? controller.preloadStreamed(AO_HOST, chatmsg.name, persona) : null;
+  }
+
+  const format = modelFormat(char.model);
+  if (format !== "spine" && format !== "spine-api") return null;
 
   const controller = await getSpineController();
   if (!controller) return null;

@@ -15,6 +15,7 @@ import { state } from "./state";
 import { on } from "./events";
 import { logNotice } from "./log";
 import { settings, setSetting } from "./settings";
+import { encodePersona, loadPersona } from "../spine/persona";
 
 /** One emote from the character's char.ini, as sent in MS. */
 export interface EmoteSpec {
@@ -105,11 +106,15 @@ export function sendIC(): boolean {
   const { emote } = draft;
   if (!character || !emote) return false;
 
+  // A Live2D persona picked in the Live2D tab rides in the emote slot, so
+  // supporting clients stream that costume and play the chosen animation mix.
+  const persona = loadPersona(character.name);
+
   server().MS({
     desk_modifier: emote.deskModifier,
     preanim: emote.preanim,
     character: character.name,
-    emote: emote.anim,
+    emote: persona ? encodePersona(persona) : emote.anim,
     message: draft.message,
     side: draft.side,
     // Servers reject an empty sfx slot; "0" means none.

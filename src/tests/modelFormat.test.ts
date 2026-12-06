@@ -12,6 +12,12 @@ describe("modelFormat", () => {
     expect(modelFormat("  DATA.JSON  ")).toBe("spine");
   });
 
+  test("a shinycolors: spec streams a ShinyColors costume", () => {
+    expect(modelFormat("shinycolors:1040260010")).toBe("spine-api");
+    expect(modelFormat("ShinyColors:26")).toBe("spine-api");
+    expect(modelFormat("shinycolors:spine/idols/stand/1040260010/")).toBe("spine-api");
+  });
+
   test("anything else keeps the 2D sprites", () => {
     expect(modelFormat("")).toBeNull();
     expect(modelFormat("normal.png")).toBeNull();

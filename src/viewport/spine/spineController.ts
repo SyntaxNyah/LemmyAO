@@ -9,10 +9,16 @@ import {
 import {
   animationDurationMs,
   findAnimation,
+  isOverlayAnimation,
   resolveAnimation,
   resolveTalkAnimation,
 } from "../../spine/animations";
+import { resolveShinyCostume } from "../../spine/shinycolors";
+import type { WirePersona } from "../../spine/persona";
 import type { SpineInfo } from "./types";
+
+/** Talking layers on a high track so a persona's animation mix can't collide. */
+const TALK_TRACK = 64;
 
 /**
  * Owns a single PIXI scene that renders spine (.json/.atlas/.png) characters
@@ -31,6 +37,8 @@ export class SpineController {
   private active: LoadedSpine | null = null;
   private playingEmote: SpineInfo | null = null;
   private talking = false;
+  /** The persona already animates the mouth (a lip_ overlay): no talk layer. */
+  private talkSuppressed = false;
   private host = "";
 
   constructor() {
@@ -81,6 +89,44 @@ export class SpineController {
     };
   }
 
+  /**
+   * Loads the costume a Live2D persona names (resolved via the dress-list API
+   * and streamed cache-first through the ShinyColors proxy) and its emote.
+   * Every supporting client resolves the same thing from the emote field.
+   */
+  async preloadStreamed(host: string, charName: string, persona: WirePersona): Promise<SpineInfo | null> {
+    this.host = host;
+    const modelFile = `shinycolors:${persona.enzaId}`;
+    let costumePath: string | null = null;
+    try {
+      costumePath = (await resolveShinyCostume(modelFile)).path;
+    } catch (error) {
+      console.warn(`Failed to resolve the spine costume for ${charName}:`, error);
+      return null;
+    }
+    const asset = await this.loadModel(charName, modelFile);
+    if (!asset) return null;
+    const body =
+      findAnimation(asset.animations, persona.body) ??
+      findAnimation(asset.animations, "wait") ??
+      resolveAnimation(asset.animations, "wait");
+    if (!body) return null;
+    const overlays = persona.overlays
+      .map((name) => findAnimation(asset.animations, name))
+      .filter((name): name is string => !!name && isOverlayAnimation(name));
+    return {
+      charName,
+      modelFile,
+      emote: body,
+      preanim: null,
+      playPreanim: false,
+      preanimDurationMs: 0,
+      animation: body,
+      overlays,
+      costumePath,
+    };
+  }
+
   /** Reparents the render canvas into the active character slot. */
   place(container: HTMLElement): void {
     if (this.canvas.parentElement !== container) {
@@ -115,41 +161,66 @@ export class SpineController {
     if (!asset) return;
     const previous = this.playingEmote;
     const sameEmote =
-      !!previous && previous.charName === info.charName && previous.emote === info.emote;
+      !!previous &&
+      previous.charName === info.charName &&
+      previous.emote === info.emote &&
+      (previous.animation ?? "") === (info.animation ?? "") &&
+      (previous.overlays?.join("+") ?? "") === (info.overlays?.join("+") ?? "");
     if (sameEmote && !info.playPreanim) return;
 
-    const base = resolveAnimation(asset.animations, info.emote);
-    if (!base) return;
     const state = asset.spine.state;
     state.clearTracks();
     (asset.spine.skeleton as { setToSetupPose?: () => void }).setToSetupPose?.();
-    const intro = info.preanim ? findAnimation(asset.animations, info.preanim) : null;
-    if (intro) {
-      state.setAnimation(0, intro, false);
-      state.addAnimation(0, base, true, 0);
+
+    if (info.animation) {
+      // A persona: one body animation (once, settling into the `wait` idle)
+      // plus any face_/lip_/eye_ overlays, which merge cleanly on their own
+      // tracks. Two body animations would fight, so only one ever plays.
+      const idle = resolveAnimation(asset.animations, "wait");
+      const body = findAnimation(asset.animations, info.animation) ?? idle;
+      if (body && idle && body !== idle) {
+        state.setAnimation(0, body, false);
+        state.addAnimation(0, idle, true, 0);
+      } else if (body) {
+        state.setAnimation(0, body, true);
+      }
+      const overlays = info.overlays ?? [];
+      overlays.forEach((name, track) => state.setAnimation(1 + track, name, true));
+      this.talkSuppressed = overlays.some((name) => /^lip_/i.test(name));
     } else {
-      state.setAnimation(0, base, true);
+      this.talkSuppressed = false;
+      const base = resolveAnimation(asset.animations, info.emote);
+      if (!base) return;
+      const intro = info.preanim ? findAnimation(asset.animations, info.preanim) : null;
+      if (intro) {
+        state.setAnimation(0, intro, false);
+        state.addAnimation(0, base, true, 0);
+      } else {
+        state.setAnimation(0, base, true);
+      }
     }
     if (this.talking) this.startTalk(asset);
     this.playingEmote = info;
   }
 
-  /** Talking is a second track layered over the emote loop. */
+  /** Talking is a separate track layered over the emote loop or persona mix. */
   setTalking(on: boolean): void {
     this.talking = on;
     if (!this.active) return;
     if (on) this.startTalk(this.active);
-    else this.active.spine.state.clearTrack(1);
+    else this.active.spine.state.clearTrack(TALK_TRACK);
   }
 
   private startTalk(asset: LoadedSpine): void {
+    if (this.talkSuppressed) return;
     const name = resolveTalkAnimation(asset.animations);
-    if (name) asset.spine.state.setAnimation(1, name, true);
+    if (name) asset.spine.state.setAnimation(TALK_TRACK, name, true);
   }
 
   /** Detaches the canvas and stops animating the active skeleton. */
   hide(): void {
     this.talking = false;
+    this.talkSuppressed = false;
     this.playingEmote = null;
     if (this.active) {
       this.active.spine.state.clearTracks();
@@ -161,12 +232,20 @@ export class SpineController {
   }
 
   private loadModel(charName: string, modelFile: string): Promise<LoadedSpine | null> {
-    const key = charName.toLowerCase();
+    // The costume is part of the key: one character can stream several.
+    const key = `${charName.toLowerCase()}|${modelFile.toLowerCase()}`;
     const cached = this.models.get(key);
     if (cached) return cached;
 
     const promise = (async (): Promise<LoadedSpine | null> => {
       try {
+        // `model = shinycolors:<enzaId|idolId|path>`: the costume is resolved
+        // through the (cached) dress-list API and its files stream from the
+        // ShinyColors host through the same-origin proxy, cache-first.
+        if (modelFile.toLowerCase().startsWith("shinycolors:")) {
+          const costume = await resolveShinyCostume(modelFile);
+          return await loadSpine({ jsonUrl: costume.urls.json, atlasUrl: costume.urls.atlas });
+        }
         const folder = this.characterFolder(charName);
         const jsonUrl = `${folder}${encodeURI(modelFile)}`;
         const atlasUrl = jsonUrl.replace(/\.json$/i, ".atlas");

@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import {
   dressLabel,
   dresslistUrl,
+  idolIdFromEnzaId,
   parseDresslist,
+  parseShinyModel,
+  resolveShinyCostume,
   spineDataUrls,
   fetchDresslist,
 } from "../spine/shinycolors";
@@ -111,5 +114,89 @@ describe("fetchDresslist", () => {
     };
     const entries = await fetchDresslist(26, { cacheStorage: null, fetch: fetcher });
     expect(entries).toHaveLength(2);
+  });
+});
+
+describe("parseShinyModel", () => {
+  test("accepts an enza ID, an idol ID and a costume path", () => {
+    expect(parseShinyModel("shinycolors:1040260010")).toEqual({ kind: "enza", enzaId: "1040260010" });
+    expect(parseShinyModel("ShinyColors:26")).toEqual({ kind: "idol", idolId: "26" });
+    expect(parseShinyModel("shinycolors:spine/idols/stand/1040260010/")).toEqual({
+      kind: "path",
+      path: "spine/idols/stand/1040260010/",
+    });
+  });
+
+  test("rejects anything else", () => {
+    expect(parseShinyModel("data.json")).toBeNull();
+    expect(parseShinyModel("shinycolors:")).toBeNull();
+    expect(parseShinyModel("shinycolors:luca")).toBeNull();
+  });
+});
+
+describe("idolIdFromEnzaId", () => {
+  test("reads the idol number embedded in a costume ID", () => {
+    expect(idolIdFromEnzaId("1040260010")).toBe("26");
+    expect(idolIdFromEnzaId("3000260550")).toBe("26");
+    expect(idolIdFromEnzaId("2040260070")).toBe("26");
+    expect(idolIdFromEnzaId("1040010010")).toBe("1");
+  });
+
+  test("refuses junk", () => {
+    expect(idolIdFromEnzaId("123")).toBeNull();
+    expect(idolIdFromEnzaId("1040000010")).toBeNull();
+    expect(idolIdFromEnzaId("")).toBeNull();
+  });
+});
+
+describe("resolveShinyCostume", () => {
+  const SHINY_LIST = [
+    {
+      exist: true,
+      assets: {
+        idols: [
+          { path: "spine/idols/cb/1040260010/", type: "cb" },
+          { path: "spine/idols/stand/1040260010/", type: "stand" },
+        ],
+        awake_idols: [{ path: "spine/awake_idols/stand_costume/1040260050/", type: "stand_costume" }],
+      },
+      dressName: "First dress",
+      enzaId: "1040260010",
+    },
+    {
+      exist: true,
+      assets: { idols: [{ path: "spine/idols/stand/1040260020/", type: "stand" }] },
+      dressName: "Second dress",
+      enzaId: "1040260020",
+    },
+  ];
+  const fetcher = async () => new Response(JSON.stringify(SHINY_LIST));
+
+  test("an enza ID resolves to that exact costume's stand folder", async () => {
+    const costume = await resolveShinyCostume("shinycolors:1040260010", { cacheStorage: null, fetch: fetcher });
+    expect(costume.path).toBe("spine/idols/stand/1040260010/");
+    expect(costume.urls.json).toBe("/shinycolors/spine/idols/stand/1040260010/data.json");
+    expect(costume.dressName).toBe("First dress");
+  });
+
+  test("an idol ID resolves to the first stand costume on the list", async () => {
+    const costume = await resolveShinyCostume("shinycolors:26", { cacheStorage: null, fetch: fetcher });
+    expect(costume.path).toBe("spine/idols/stand/1040260010/");
+  });
+
+  test("a costume path form needs no API call", async () => {
+    const costume = await resolveShinyCostume("shinycolors:/spine/idols/stand_costume/999/", {
+      cacheStorage: null,
+      fetch: async () => {
+        throw new Error("should not fetch");
+      },
+    });
+    expect(costume.urls.atlas).toBe("/shinycolors/spine/idols/stand_costume/999/data.atlas");
+  });
+
+  test("unknown costumes fail with a readable error", async () => {
+    await expect(
+      resolveShinyCostume("shinycolors:9999999999", { cacheStorage: null, fetch: fetcher }),
+    ).rejects.toThrow("no costume");
   });
 });

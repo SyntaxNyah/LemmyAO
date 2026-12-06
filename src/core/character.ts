@@ -54,11 +54,14 @@ const KNOWN_SIDES = new Set<string>(Object.values(Side));
 
 /**
  * How a character's `[Options] model` key renders: a .pmx is a Babylon/MMD
- * model, a .json is a spine skeleton (its atlas shares the stem). Anything
- * else (and no key) keeps the 2D sprites.
+ * model, a .json is a spine skeleton (its atlas shares the stem), and a
+ * `shinycolors:` spec streams a ShinyColors costume from the dress-list API.
+ * Anything else (and no key) keeps the 2D sprites.
  */
-export function modelFormat(model: string): "mmd" | "spine" | null {
+export function modelFormat(model: string): "mmd" | "spine" | "spine-api" | null {
   const file = String(model ?? "").trim().toLowerCase();
+  if (!file) return null;
+  if (file.startsWith("shinycolors:")) return "spine-api";
   if (file.endsWith(".pmx")) return "mmd";
   if (file.endsWith(".json")) return "spine";
   return null;
@@ -173,6 +176,8 @@ export async function loadOwnCharacter(charId: number) {
     showname: info.showname,
     side: info.side,
     emotes: emotesFromIni(info.ini),
+    model: info.model,
+    live2d: modelFormat(info.model) === "spine-api",
   };
   setPosition(state.self.position);
   selectEmote(0);

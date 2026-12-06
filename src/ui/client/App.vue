@@ -6,6 +6,7 @@ import VoiceSpeakers from "./VoiceSpeakers.vue";
 import PenaltyBars from "./PenaltyBars.vue";
 import ICLog from "./ICLog.vue";
 import ICControls from "./ICControls.vue";
+import Live2DPanel from "./Live2DPanel.vue";
 import SettingsPanel from "./SettingsPanel.vue";
 import { DEFAULT_TABS, type TabId } from "./tabs";
 import { draft, sendIC } from "../../core/commands";
@@ -255,6 +256,7 @@ onUnmounted(() => {
       </div>
       <ICControls v-else-if="t.id === 'emotes'" />
       <ICLog v-else-if="t.id === 'log'" :ref="keepRef('log')" />
+      <Live2DPanel v-else-if="t.id === 'live2d'" />
       <OOCChat v-else-if="t.id === 'ooc'" :ref="keepRef('ooc')" />
       <AreasPanel v-else-if="t.id === 'areas'" />
       <MusicPanel v-else-if="t.id === 'music'" />
