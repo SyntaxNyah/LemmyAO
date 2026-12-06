@@ -99,7 +99,8 @@ model = shinycolors:1040260010
 For a streamed character the sprite emote grid is replaced by a note
 pointing at the **Live2D tab** (next to Chatlog). The flow there:
 
-1. pick an idol from the menu (names come from `/spine/idollist`); her
+1. pick an idol from the menu — shown as `nick/name` (e.g. `luca/斑鳩ルカ`,
+   from `/spine/idollist`; translated names aren't in the API yet); her
    costumes load automatically,
 2. pick a costume — the exact variant folder is what plays everywhere, even
    when several variants (`stand` vs `stand_costume`) share a costume ID,

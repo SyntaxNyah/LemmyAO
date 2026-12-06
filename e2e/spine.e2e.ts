@@ -195,8 +195,13 @@ describe("spine costumes", () => {
     expect(await page.$(".emotes .tile")).not.toBeNull();
     await page.$eval('[data-tab="live2d"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
     await page.click('[data-tab="live2d"]');
-    // The idol menu offers names from the roster API instead of raw IDs.
-    await page.waitForFunction(() => document.querySelectorAll("[data-live2d-idol] option").length > 1);
+    // The idol menu offers names from the roster API instead of raw IDs,
+    // formatted as nick/name.
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("[data-live2d-idol] option")].some((option) =>
+        option.textContent?.includes("luca/Test Idol"),
+      ),
+    );
     await page.select("[data-live2d-idol]", "26");
     await page.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length === 2);
     await page.click('[data-live2d-costume="stand"]');

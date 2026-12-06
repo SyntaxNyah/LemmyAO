@@ -6,6 +6,7 @@ import {
   fetchDresslist,
   fetchIdollist,
   idolIdFromEnzaId,
+  idolLabel,
   parseShinyModel,
   spineDataUrls,
   type DressAsset,
@@ -247,7 +248,7 @@ onBeforeUnmount(() => {
           @change="loadDresslist"
         >
           <option value="">Choose an idol…</option>
-          <option v-for="idol in idols" :key="idol.idolId" :value="idol.idolId">{{ idol.name }}</option>
+          <option v-for="idol in idols" :key="idol.idolId" :value="idol.idolId">{{ idolLabel(idol) }}</option>
         </select>
         <button class="btn" :disabled="!persona" data-live2d-clear @click="clearPersona">Use sprites</button>
       </div>

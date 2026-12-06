@@ -4,6 +4,7 @@ import {
   dresslistUrl,
   fetchIdollist,
   idolIdFromEnzaId,
+  idolLabel,
   parseDresslist,
   parseIdollist,
   parseShinyModel,
@@ -136,6 +137,22 @@ describe("parseIdollist", () => {
 
   test("rejects a non-list response", () => {
     expect(() => parseIdollist({})).toThrow();
+  });
+});
+
+describe("idolLabel", () => {
+  test("romaji nickname first, Japanese name second", () => {
+    expect(idolLabel({ nick: "luca", name: "斑鳩ルカ" })).toBe("luca/斑鳩ルカ");
+  });
+
+  test("falls back to whichever part exists", () => {
+    expect(idolLabel({ nick: "", name: "斑鳩ルカ" })).toBe("斑鳩ルカ");
+    expect(idolLabel({ nick: "luca", name: "" })).toBe("luca");
+    expect(idolLabel({ nick: "", name: "" })).toBe("");
+  });
+
+  test("doesn't repeat a name that serves as both", () => {
+    expect(idolLabel({ nick: "Luca", name: "luca" })).toBe("luca");
   });
 });
 

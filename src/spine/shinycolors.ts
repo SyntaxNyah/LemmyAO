@@ -126,6 +126,14 @@ export interface IdolEntry {
   nick: string;
 }
 
+/** `nick/name`, e.g. `luca/斑鳩ルカ`; falls back to whichever part exists. */
+export function idolLabel(idol: Pick<IdolEntry, "nick" | "name">): string {
+  const nick = String(idol.nick ?? "").trim();
+  const name = String(idol.name ?? "").trim();
+  if (nick && name && nick.toLowerCase() !== name.toLowerCase()) return `${nick}/${name}`;
+  return name || nick;
+}
+
 /** Validates and normalizes the idol list response. */
 export function parseIdollist(value: unknown): IdolEntry[] {
   if (!Array.isArray(value)) throw new Error("The idol list response is not a list.");
