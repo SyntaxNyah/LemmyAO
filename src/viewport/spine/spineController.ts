@@ -94,9 +94,15 @@ export class SpineController {
   /**
    * Loads the costume a Live2D persona names (resolved via the dress-list API
    * and streamed cache-first through the ShinyColors proxy) and its emote.
-   * Every supporting client resolves the same thing from the emote field.
+   * `playPreanim` is the sender's Preanim checkbox: whether the clip's intro
+   * plays before its loop segment.
    */
-  async preloadStreamed(host: string, charName: string, persona: WirePersona): Promise<SpineInfo | null> {
+  async preloadStreamed(
+    host: string,
+    charName: string,
+    persona: WirePersona,
+    playPreanim: boolean,
+  ): Promise<SpineInfo | null> {
     this.host = host;
     const modelFile = `shinycolors:${persona.enzaId}`;
     let costumePath: string | null = null;
@@ -121,7 +127,7 @@ export class SpineController {
       modelFile,
       emote: body,
       preanim: null,
-      playPreanim: false,
+      playPreanim,
       preanimDurationMs: 0,
       animation: body,
       overlays,
@@ -187,17 +193,18 @@ export class SpineController {
       if (!body || body === idle) {
         if (body) state.setAnimation(0, body, true);
       } else {
-        // The clip's `loop_start` event marks where it repeats: play the intro
-        // once, then keep looping from that point instead of snapping to wait.
-        // (Learned on the first play; known clips skip straight to the loop.)
+        // The clip's `loop_start` event marks where it repeats: the intro
+        // plays (per the sender's Preanim box) and the clip then keeps looping
+        // from that point instead of snapping back to wait. Only the loop
+        // restarts skip the intro; an unticked Preanim box skips it up front.
         const loopStart = asset.loopStarts.get(body);
         const track = state.setAnimation(0, body, false);
         // Remember the body so its end can restart the loop segment (or fall
         // back to the idle when the clip has no loop_start).
         this.personaLoop = { asset, animation: body };
-        if (loopStart !== undefined) {
+        if (loopStart !== undefined && !info.playPreanim) {
           if (track) (track as { trackTime?: number }).trackTime = loopStart;
-        } else if (idle) {
+        } else if (loopStart === undefined && idle) {
           // Fallback if the clip has no loop_start: settle back into the idle.
           state.addAnimation(0, idle, true, 0);
         }

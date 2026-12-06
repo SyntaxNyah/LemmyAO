@@ -183,7 +183,7 @@ const prepareSpineModel = async (
   const persona = decodePersona(chatmsg.sprite);
   if (persona) {
     const controller = await getSpineController();
-    return controller ? controller.preloadStreamed(AO_HOST, chatmsg.name, persona) : null;
+    return controller ? controller.preloadStreamed(AO_HOST, chatmsg.name, persona, hasPreanim) : null;
   }
 
   const format = modelFormat(char.model);

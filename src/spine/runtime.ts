@@ -16,7 +16,7 @@ import * as spine38 from "@pixi-spine/runtime-3.8";
 import * as spine41 from "@pixi-spine/runtime-4.1";
 
 import { cachedFetch, type SpineFetchOptions } from "./caching";
-import { readAnimations, type SpineAnimation } from "./animations";
+import { readAnimations, readLoopStarts, type SpineAnimation } from "./animations";
 import { spineRuntimeVersion, type SpineRuntimeVersion } from "./spine-files";
 
 // The three runtime packages share one API surface but not one type identity.
@@ -174,10 +174,13 @@ export async function loadSpine(options: LoadSpineOptions): Promise<LoadedSpine>
   const spine = new Spine(skeletonData as never);
   spine.autoUpdate = true;
 
+  // The ShinyColors `loop_start` marker lives in each clip's event timeline:
+  // read it statically so an unticked Preanim can skip the intro on the very
+  // first play (the controller's state listener reconciles it while playing).
   return {
     spine,
     animations: readAnimations(skeletonData),
-    loopStarts: new Map<string, number>(),
+    loopStarts: readLoopStarts(skeletonData),
     version,
     destroy(): void {
       spine.destroy({ children: true });

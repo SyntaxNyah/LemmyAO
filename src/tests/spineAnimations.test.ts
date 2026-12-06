@@ -4,6 +4,7 @@ import {
   defaultCheckedAnimations,
   findAnimation,
   readAnimations,
+  readLoopStarts,
   resolveAnimation,
   resolveTalkAnimation,
   type SpineAnimation,
@@ -74,6 +75,34 @@ describe("animationDurationMs", () => {
     expect(animationDurationMs(ANIMATIONS, "smile1")).toBe(800);
     expect(animationDurationMs(ANIMATIONS, "missing")).toBe(0);
     expect(animationDurationMs(ANIMATIONS, null)).toBe(0);
+  });
+});
+
+describe("readLoopStarts", () => {
+  test("reads the first loop_start event time per animation", () => {
+    const skeleton = {
+      animations: [
+        { name: "dance", timelines: [{ events: [{ time: 0.5, data: { name: "loop_start" } }] }] },
+        { name: "wait", timelines: [] },
+        {
+          name: "smile1",
+          timelines: [
+            { rotate: [] as number[] },
+            { events: [{ time: 1, data: { name: "relay" } }, { time: 2.3333, data: { name: "loop_start" } }] },
+          ],
+        },
+      ],
+    };
+    const starts = readLoopStarts(skeleton);
+    expect(starts.get("dance")).toBe(0.5);
+    expect(starts.get("smile1")).toBe(2.3333);
+    expect(starts.has("wait")).toBe(false);
+  });
+
+  test("tolerates missing or malformed data", () => {
+    expect(readLoopStarts(null).size).toBe(0);
+    expect(readLoopStarts({}).size).toBe(0);
+    expect(readLoopStarts({ animations: [null, { name: "", timelines: "nope" }] }).size).toBe(0);
   });
 });
 

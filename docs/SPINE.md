@@ -107,10 +107,12 @@ character you want to "overwrite" with a costume:
   with the body and with each other;
 - a live preview; `wait` stays the idle state between emotes.
 
-Body clips that carry the ShinyColors `loop_start` event play their intro
-once and then loop from that authored point (the event time is learned the
-first time the clip plays), so a gesture repeats smoothly instead of snapping
-back to `wait`; clips without one settle into the idle.
+Body clips that carry the ShinyColors `loop_start` event follow the sender's
+**Preanim** checkbox in the IC options: ticked, the intro plays and the clip
+then keeps looping from the loop point; unticked, it starts straight at the
+loop point. The loop point is read from the skeleton data itself, so it works
+from the very first play. Clips without the event settle into `wait` after
+one play.
 
 The choice is saved per character (in your browser) and rides in every
 message's emote field as `sc:<enzaId>:<body>+<overlay>…`. Every

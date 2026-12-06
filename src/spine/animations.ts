@@ -36,6 +36,29 @@ export function isOverlayAnimation(name: string): boolean {
 }
 
 /**
+ * The first ShinyColors `loop_start` event time (seconds) per animation, read
+ * from parsed skeleton data, so an unticked Preanim can skip the intro on the
+ * very first play.
+ */
+export function readLoopStarts(skeletonData: unknown): Map<string, number> {
+  const starts = new Map<string, number>();
+  const animations = (skeletonData as { animations?: { name?: string; timelines?: unknown[] }[] } | null)
+    ?.animations;
+  for (const animation of animations ?? []) {
+    for (const timeline of animation?.timelines ?? []) {
+      const events = (timeline as { events?: { time?: number; data?: { name?: string } }[] } | null)?.events;
+      if (!Array.isArray(events)) continue;
+      const marker = events.find((event) => event?.data?.name === "loop_start" && Number.isFinite(event.time));
+      if (marker && animation.name) {
+        starts.set(animation.name, Math.max(0, marker.time as number));
+        break;
+      }
+    }
+  }
+  return starts;
+}
+
+/**
  * A char.ini anim stem ("normal", or a legacy "normal.png") as the matching
  * animation name, without fallbacks: null when the skeleton has no such
  * animation. Comparison is case-insensitive because AO lowercases its tags.
