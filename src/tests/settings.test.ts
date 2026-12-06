@@ -27,6 +27,8 @@ describe("settings", () => {
     expect(settings.showPenaltyBars).toBe(false);
     expect(settings.showBackgroundPositions).toBe(true);
     expect(settings.disablePreanim).toBe(false);
+    expect(settings.emotePaging).toBe(false);
+    expect(settings.emotePageSize).toBe(20);
   });
 
   test("the preanim opt-out reads the classic UI's key", () => {
@@ -39,6 +41,20 @@ describe("settings", () => {
     setSetting("showPenaltyBars", true);
     expect(settings.showPenaltyBars).toBe(true);
     expect(localStorage.getItem("showPenaltyBars")).toBe("true");
+  });
+
+  test("emote paging is opt-in and remembers a clamped page size", () => {
+    setSetting("emotePaging", true);
+    setSetting("emotePageSize", 10);
+    expect(settings.emotePaging).toBe(true);
+    expect(settings.emotePageSize).toBe(10);
+    expect(localStorage.getItem("emotePaging")).toBe("true");
+    expect(localStorage.getItem("emotePageSize")).toBe("10");
+
+    setSetting("emotePageSize", 0);
+    expect(settings.emotePageSize).toBe(1);
+    setSetting("emotePageSize", 500);
+    expect(settings.emotePageSize).toBe(100);
   });
 
   test("reads values written by the legacy UI", () => {

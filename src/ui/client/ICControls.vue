@@ -7,6 +7,8 @@ import { draft, changeHealth, playTestimony, sendOOC, setMuted } from "../../cor
 import { characterFolder, loadOwnCharacter, selectEmote, setPosition } from "../../core/character";
 import { RAINBOW, TEXT_COLORS } from "../textColors";
 import EmoteTile from "./EmoteTile.vue";
+import CaretIcon from "./CaretIcon.vue";
+import { emotePageBounds, emotePageOf } from "./emotePages";
 import { focusICInput } from "./focus";
 import { charSelectOpen } from "./overlays";
 import OffsetPad from "./OffsetPad.vue";
@@ -21,6 +23,31 @@ function pickEmote(index: number) {
   focusIC();
 }
 const features = computed(() => new Set(state.server.features));
+
+// Optional paging for huge sprite sets; off, the whole grid renders as before.
+const emotePage = ref(0);
+const emoteBounds = computed(() =>
+  emotePageBounds(character.value?.emotes.length ?? 0, settings.emotePageSize, emotePage.value),
+);
+const emoteStart = computed(() => (settings.emotePaging ? emoteBounds.value.start : 0));
+const visibleEmotes = computed(() => {
+  const emotes = character.value?.emotes ?? [];
+  return settings.emotePaging ? emotes.slice(emoteBounds.value.start, emoteBounds.value.end) : emotes;
+});
+const pagedEmotes = computed(() => settings.emotePaging && emoteBounds.value.count > 1);
+
+// A smaller list, page size or character can leave the page out of range.
+watch(
+  () => emoteBounds.value.page,
+  (page) => (emotePage.value = page),
+);
+// Opening the setting, or also changing its size, shows the chosen emote's page.
+watch(
+  [() => settings.emotePaging, () => settings.emotePageSize, () => state.self.emoteIndex],
+  ([paging]) => {
+    if (paging) emotePage.value = emotePageOf(state.self.emoteIndex, settings.emotePageSize);
+  },
+);
 
 const showname = computed({
   get: () => draft.showname,
@@ -147,16 +174,41 @@ const pickedName = computed(() => state.characters[state.self.charId]?.name ?? "
 
 <template>
   <div class="ic-controls">
-    <div v-if="character && !character.live2d" class="emotes" role="listbox" aria-label="Emotes">
-      <EmoteTile
-        v-for="(emote, i) in character.emotes"
-        :key="emote.index"
-        :character="character.name"
-        :emote="emote"
-        :selected="state.self.emoteIndex === i"
-        @select="pickEmote(i)"
-      />
-    </div>
+    <template v-if="character && !character.live2d">
+      <div class="emotes" role="listbox" aria-label="Emotes">
+        <EmoteTile
+          v-for="(emote, i) in visibleEmotes"
+          :key="emote.index"
+          :character="character.name"
+          :emote="emote"
+          :selected="state.self.emoteIndex === emoteStart + i"
+          @select="pickEmote(emoteStart + i)"
+        />
+      </div>
+      <nav v-if="pagedEmotes" class="pager" aria-label="Emote pages">
+        <button
+          class="page-arrow"
+          type="button"
+          aria-label="Previous emote page"
+          title="Previous page"
+          :disabled="emoteBounds.page === 0"
+          @click="emotePage = emoteBounds.page - 1"
+        >
+          <CaretIcon direction="left" />
+        </button>
+        <span class="page-count" aria-live="polite">{{ emoteBounds.page + 1 }} / {{ emoteBounds.count }}</span>
+        <button
+          class="page-arrow"
+          type="button"
+          aria-label="Next emote page"
+          title="Next page"
+          :disabled="emoteBounds.page >= emoteBounds.count - 1"
+          @click="emotePage = emoteBounds.page + 1"
+        >
+          <CaretIcon direction="right" />
+        </button>
+      </nav>
+    </template>
     <p v-else-if="character?.live2d" class="emotes-status" role="status" data-live2d-note>
       Live2D character — pick her costume and animation in the <strong>Live2D</strong> tab. Her sprite buttons are hidden.
     </p>
@@ -384,6 +436,52 @@ const pickedName = computed(() => state.characters[state.self.charId]?.name ?? "
   gap: 8px;
   margin: 0;
   color: var(--text-muted);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.page-arrow {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.page-arrow:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.page-arrow:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.page-count {
+  min-width: 44px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+@media (pointer: coarse) {
+  .page-arrow {
+    width: var(--tap);
+    height: var(--tap);
+  }
 }
 
 .options {

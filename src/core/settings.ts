@@ -87,6 +87,10 @@ const schema = {
   chatOffset: field("chatOffset", range(0, 100), 0),
   /** Never send preanimations for our own messages; off by default. */
   disablePreanim: field("preanimDisabled", flagText, false),
+  /** Show the emote grid in pages instead of one long list; off by default. */
+  emotePaging: field("emotePaging", flagText, false),
+  /** Emote buttons per page while `emotePaging` is on. */
+  emotePageSize: field("emotePageSize", range(1, 100), 20),
   preanimGlow: field("preanimGlowEnabled", flagText, true),
   preanimGlowColor: field("preanimGlowColor", text, "#ffcf4d"),
   preanimGlowIntensity: field("preanimGlowIntensity", range(0, 100), 50),

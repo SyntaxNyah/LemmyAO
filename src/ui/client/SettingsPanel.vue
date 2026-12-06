@@ -43,7 +43,7 @@ const SECTIONS: Record<string, string> = {
   audio: "audio volume music sfx sound effects blips mute",
   voice: "voice chat microphone mic push to talk ptt",
   appearance:
-    "appearance theme modern classic accent colour color font dialogue chatbox courtroom 16:9 widescreen aspect inset offset pan tilt desks penalty bar hp health judge",
+    "appearance theme modern classic accent colour color font dialogue chatbox courtroom 16:9 widescreen aspect inset offset pan tilt desks penalty bar hp health judge emote emotes sprite sprites page paging buttons grid limit",
   chat: "chat callwords mention modcall sound",
   layout: "layout tabs tab order arrange move split edit mode resize size panels export import share json file favourite favorite favourites favorites character characters star",
   spine: "spine live2d idolmaster shinycolors costume costumes viewer preview dress animations chibi stand",
@@ -99,7 +99,7 @@ const DEFAULT_ACCENT = "#6d8cff";
 const RESET_KEYS: SettingKey[] = [
   "font", "customFont", "musicVolume", "sfxVolume", "blipVolume", "blipPitch",
   "musicMuted", "sfxMuted", "blipMuted", "callwords", "showname",
-  "panTilt", "hideDesks", "widescreen", "showPenaltyBars", "showBackgroundPositions", "chatOffset", "disablePreanim", "preanimGlow", "preanimGlowColor",
+  "panTilt", "hideDesks", "widescreen", "showPenaltyBars", "showBackgroundPositions", "chatOffset", "disablePreanim", "emotePaging", "emotePageSize", "preanimGlow", "preanimGlowColor",
   "preanimGlowIntensity", "theme", "accent", "tabOrder", "offsetLockX", "offsetLockY",
 ];
 const confirmReset = ref(false);
@@ -166,6 +166,14 @@ const checkbox = (key: SettingKey) => ({
   checked: settings[key] as boolean,
   onChange: (e: Event) => setSetting(key, (e.target as HTMLInputElement).checked as never),
 });
+
+/** Keeps the page-size box usable: empty or junk restores the default, the codec caps the range. */
+function setEmotePageSize(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const parsed = Math.round(Number(input.value));
+  setSetting("emotePageSize", input.value.trim() !== "" && Number.isFinite(parsed) ? parsed : 20);
+  input.value = String(settings.emotePageSize);
+}
 
 // --- Spine viewer (ShinyColors costumes) -----------------------------------
 // Everything heavy here (PIXI + pixi-spine + the costume files) only loads
@@ -340,7 +348,22 @@ onBeforeUnmount(() => {
         <label class="check"><input type="checkbox" v-bind="checkbox('panTilt')" /> Pan between positions</label>
         <label class="check"><input type="checkbox" v-bind="checkbox('hideDesks')" /> Hide desks</label>
         <label class="check"><input type="checkbox" v-bind="checkbox('showPenaltyBars')" /> Penalty bars</label>
+        <label class="check" title="Show emote buttons in pages; useful for characters with huge sprite sets.">
+          <input type="checkbox" v-bind="checkbox('emotePaging')" /> Page emote buttons
+        </label>
       </div>
+      <label v-if="settings.emotePaging" class="field narrow page-size">
+        <span class="field-label">Emote buttons per page</span>
+        <input
+          class="input"
+          type="number"
+          min="1"
+          max="100"
+          step="1"
+          :value="settings.emotePageSize"
+          @change="setEmotePageSize"
+        />
+      </label>
       <label v-if="settings.widescreen" class="field narrow">
         <span class="field-label">Chatbox inset <span class="value">{{ settings.chatOffset }}%</span></span>
         <input
@@ -662,6 +685,10 @@ h3 {
 
 .field.narrow {
   max-width: 420px;
+}
+
+.page-size {
+  max-width: 160px;
 }
 
 .field-label {
