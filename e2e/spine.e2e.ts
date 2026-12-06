@@ -240,6 +240,23 @@ describe("spine costumes", () => {
     );
     expect(wire).toBeDefined();
 
+    // Changing the animation must not re-frame the character: the fit uses
+    // the load-time bounds and only re-runs when framing inputs change.
+    const scaleBefore = await page.$eval(
+      "canvas.client_char_spine",
+      (canvas) => (canvas as HTMLElement).dataset.spineScale,
+    );
+    expect(scaleBefore).toBeDefined();
+    await page.click('[data-live2d-body="dance"]');
+    await say(page, "again");
+    await page.waitForFunction(
+      (previous) =>
+        (document.querySelector("canvas.client_char_spine") as HTMLElement | null)?.dataset.spineScale ===
+        previous,
+      { timeout: 45000 },
+      scaleBefore,
+    );
+
     // Position pad: lift the character 15% like the IC options do, then send
     // again. The canvas must keep covering the window instead of sliding with
     // the slot (otherwise its top edge slices the rig, zoomed or not).

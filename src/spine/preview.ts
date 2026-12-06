@@ -91,6 +91,8 @@ export class SpinePreview {
         Math.max(1, canvas.clientHeight || canvas.height),
         0.92,
         this.zoom,
+        undefined,
+        this.asset.fitBounds,
       );
     }
   }
@@ -98,7 +100,15 @@ export class SpinePreview {
   resize(width: number, height: number): void {
     if (!this.scene || !this.asset) return;
     this.scene.resize(width, height);
-    fitSpine(this.asset.spine, Math.max(1, width), Math.max(1, height), 0.92, this.zoom);
+    fitSpine(
+      this.asset.spine,
+      Math.max(1, width),
+      Math.max(1, height),
+      0.92,
+      this.zoom,
+      undefined,
+      this.asset.fitBounds,
+    );
   }
 
   /** Removes the current skeleton, keeping the PIXI app alive for the next one. */

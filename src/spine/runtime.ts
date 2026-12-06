@@ -95,6 +95,11 @@ export interface LoadedSpine {
   loopStarts: Map<string, number>;
   /** The skeleton's `skeleton.spine` version string ("" when missing). */
   version: string;
+  /**
+   * Pose bounds measured once at the setup pose. Framing uses these so the
+   * scale never depends on what frame an animation happens to be on.
+   */
+  fitBounds: { x: number; y: number; width: number; height: number };
   destroy(): void;
 }
 
@@ -184,6 +189,17 @@ export async function loadSpine(options: LoadSpineOptions): Promise<LoadedSpine>
   const skeletonData = parser.readSkeletonData(json);
   const spine = new Spine(skeletonData as never);
   spine.autoUpdate = true;
+  // Measure the framing bounds NOW, while the skeleton is still in its setup
+  // pose: animated poses change the bounds, and fitting on those made the
+  // character randomly resize between messages.
+  (spine as unknown as { update?: (dt: number) => void }).update?.(0);
+  const local = spine.getLocalBounds();
+  const fitBounds = {
+    x: local.x,
+    y: local.y,
+    width: local.width,
+    height: local.height,
+  };
 
   // The ShinyColors `loop_start` marker lives in each clip's event timeline:
   // read it statically so an unticked Preanim can skip the intro on the very
@@ -193,6 +209,7 @@ export async function loadSpine(options: LoadSpineOptions): Promise<LoadedSpine>
     animations: readAnimations(skeletonData),
     loopStarts: readLoopStarts(skeletonData),
     version,
+    fitBounds,
     destroy(): void {
       spine.destroy({ children: true });
       atlas.dispose();
@@ -221,6 +238,8 @@ export function applyDefaultSkin(spine: Spine): void {
 /**
  * Scales and positions a skeleton inside a viewport.
  *
+ * `bounds` are the framing bounds measured once at load (`LoadedSpine.fitBounds`);
+ * when omitted the current pose is measured (kept for callers without a cache).
  * `zoom` (a factor, 1 = 100%) grows the rig about its horizontal center and
  * its feet line. `pivotY`, when given, replaces the feet line as the vertical
  * zoom pivot: the courtroom passes the chatbox's top edge here, so the zoom
@@ -234,27 +253,28 @@ export function fitSpine(
   margin = 0.92,
   zoom = 1,
   pivotY?: number,
+  bounds?: { x: number; y: number; width: number; height: number },
 ): void {
-  // Apply the current state so the bounds reflect the current pose, not the
-  // bind pose the skeleton is constructed in.
-  (spine as unknown as { update?: (dt: number) => void }).update?.(0);
+  // Without cached bounds, apply the current state so the bounds reflect the
+  // current pose rather than the bind pose the skeleton is constructed in.
+  if (!bounds) (spine as unknown as { update?: (dt: number) => void }).update?.(0);
   spine.position.set(0, 0);
   spine.scale.set(1);
-  const bounds = spine.getLocalBounds();
+  const local = bounds ?? spine.getLocalBounds();
   const skeleton = spine.spineData as { width?: number; height?: number } | undefined;
-  const w = bounds.width > 0 ? bounds.width : Math.max(1, skeleton?.width ?? 1);
-  const h = bounds.height > 0 ? bounds.height : Math.max(1, skeleton?.height ?? 1);
+  const w = local.width > 0 ? local.width : Math.max(1, skeleton?.width ?? 1);
+  const h = local.height > 0 ? local.height : Math.max(1, skeleton?.height ?? 1);
   const scale = Math.min(width / w, height / h) * margin;
   if (!Number.isFinite(scale) || scale <= 0) return;
   const base = {
     scale,
-    x: (width - w * scale) / 2 - bounds.x * scale,
-    y: (height - h * scale) / 2 - bounds.y * scale,
+    x: (width - w * scale) / 2 - local.x * scale,
+    y: (height - h * scale) / 2 - local.y * scale,
   };
-  const feet = base.y + (bounds.y + h) * scale;
+  const feet = base.y + (local.y + h) * scale;
   const fit = zoomAboutPivot(
     base,
-    base.x + (bounds.x + w / 2) * scale,
+    base.x + (local.x + w / 2) * scale,
     Number.isFinite(pivotY) ? pivotY! : feet,
     zoom,
   );

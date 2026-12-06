@@ -47,6 +47,16 @@ export class SpineController {
   private offset = { x: 0, y: 0 };
   /** The offset currently baked into the spine's position. */
   private appliedOffset = { x: 0, y: 0 };
+  /** Last framing inputs: the rig re-fits only when one of these changes. */
+  private lastFit: {
+    asset: LoadedSpine | null;
+    width: number;
+    height: number;
+    zoom: number;
+    pivotY: number | undefined;
+  } = { asset: null, width: 0, height: 0, zoom: -1, pivotY: undefined };
+  /** The fitted (pre-pan) spine position, so pans don't need a re-fit. */
+  private fitBase: { x: number; y: number } | null = null;
   private host = "";
 
   constructor() {
@@ -64,22 +74,36 @@ export class SpineController {
   }
 
   private resizeCanvas(): void {
-    this.scene.resize(this.canvas.clientWidth, this.canvas.clientHeight);
-    if (this.active) {
-      fitSpine(
-        this.active.spine,
-        this.canvas.clientWidth,
-        this.canvas.clientHeight,
-        0.92,
-        this.zoom,
-        this.zoomFloor(),
-      );
-      // The Position pad pans the character like a sprite. The slot itself
-      // never moves for spine messages, so this is a render translation.
-      this.active.spine.position.x += (this.offset.x / 100) * this.canvas.clientWidth;
-      this.active.spine.position.y += (this.offset.y / 100) * this.canvas.clientHeight;
-      this.appliedOffset = { ...this.offset };
+    const width = this.canvas.clientWidth;
+    const height = this.canvas.clientHeight;
+    this.scene.resize(width, height);
+    if (!this.active) return;
+    const pivotY = this.zoomFloor();
+    const last = this.lastFit;
+    // Re-fit only when something framing-relevant changed: the model, the
+    // canvas, the zoom, or the chatbox line. Poses and messages never re-fit,
+    // so animations can't make the character jump between messages.
+    if (
+      last.asset !== this.active ||
+      last.width !== width ||
+      last.height !== height ||
+      last.zoom !== this.zoom ||
+      last.pivotY !== pivotY
+    ) {
+      fitSpine(this.active.spine, width, height, 0.92, this.zoom, pivotY, this.active.fitBounds);
+      this.fitBase = { x: this.active.spine.position.x, y: this.active.spine.position.y };
+      this.lastFit = { asset: this.active, width, height, zoom: this.zoom, pivotY };
+      this.canvas.dataset.spineScale = String(this.active.spine.scale.x);
     }
+    // The Position pad pans the character like a sprite. The slot itself
+    // never moves for spine messages, so this is a render translation.
+    if (this.fitBase) {
+      this.active.spine.position.set(
+        this.fitBase.x + (this.offset.x / 100) * width,
+        this.fitBase.y + (this.offset.y / 100) * height,
+      );
+    }
+    this.appliedOffset = { ...this.offset };
   }
 
   /** The message's Position-pad offset, in percent of the stage. */
@@ -305,6 +329,8 @@ export class SpineController {
     this.playingEmote = null;
     this.zoom = 1;
     this.offset = { x: 0, y: 0 };
+    this.lastFit.asset = null;
+    this.fitBase = null;
     if (this.active) {
       this.active.spine.state.clearTracks();
       this.scene.app.stage.removeChild(this.active.spine);
