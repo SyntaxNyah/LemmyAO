@@ -160,8 +160,9 @@ function toggleOverlay(name: string, on: boolean) {
 
 function clearPersona() {
   generation++;
-  preview?.destroy();
-  preview = null;
+  // Only drop the skeleton; destroying the PIXI app would leave the canvas
+  // without a usable WebGL context and the tab couldn't preview again.
+  preview?.clear();
   animations.value = [];
   persona.value = null;
   if (character.value) savePersona(character.value.name, null);

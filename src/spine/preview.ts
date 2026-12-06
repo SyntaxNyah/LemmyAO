@@ -79,6 +79,12 @@ export class SpinePreview {
     fitSpine(this.asset.spine, Math.max(1, width), Math.max(1, height));
   }
 
+  /** Removes the current skeleton, keeping the PIXI app alive for the next one. */
+  clear(): void {
+    this.generation++;
+    this.dropAsset();
+  }
+
   /** Tears everything down (panel hidden/unmounted, cache cleared). */
   destroy(): void {
     this.generation++;

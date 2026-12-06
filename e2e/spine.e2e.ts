@@ -208,5 +208,15 @@ describe("spine costumes", () => {
       (line) => line.startsWith("C: MS#") && line.includes("sc:1040260010:talk+lip_wait"),
     );
     expect(wire).toBeDefined();
+
+    // "Use sprites" must not brick the tab: the same panel keeps working.
+    await page.click("[data-live2d-clear]");
+    await page.waitForFunction(() =>
+      document.querySelector("[data-live2d-current]")?.textContent?.includes("no costume yet"),
+    );
+    await page.click('[data-live2d-costume="stand"]');
+    await page.waitForSelector('[data-live2d-body="talk"]');
+    await page.click('[data-live2d-body="talk"]');
+    expect(await page.$eval("[data-live2d-current]", (el) => el.textContent)).toContain("talk");
   }, 90000);
 });
