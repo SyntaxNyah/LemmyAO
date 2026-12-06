@@ -63,6 +63,8 @@ const schema = {
   customOocName: field("customOocName", text, ""),
   showname: field("ic_chat_name", text, ""),
   callwords: field("callwords", lines, [] as string[]),
+  /** Ms between revealed letters; higher is slower. Blips follow the same rhythm. */
+  textSpeed: field("textSpeed", range(5, 100), 60),
   font: field("selectedFont", text, "sans-serif"),
   customFont: field("customFont", text, ""),
 

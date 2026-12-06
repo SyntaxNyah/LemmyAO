@@ -44,7 +44,7 @@ const SECTIONS: Record<string, string> = {
   voice: "voice chat microphone mic push to talk ptt",
   appearance:
     "appearance theme modern classic accent colour color font dialogue chatbox courtroom 16:9 widescreen aspect inset offset pan tilt desks penalty bar hp health judge emote emotes sprite sprites page paging buttons grid limit",
-  chat: "chat callwords mention modcall sound",
+  chat: "chat callwords mention modcall sound text speed blip typing crawl letters message reveal",
   layout: "layout tabs tab order arrange move split edit mode resize size panels export import share json file favourite favorite favourites favorites character characters star",
   spine: "spine live2d idolmaster shinycolors costume costumes viewer preview dress animations chibi stand",
   log: "log chat log download export transcript txt html",
@@ -98,7 +98,7 @@ const DEFAULT_ACCENT = "#6d8cff";
 // Voice, OOC name, favorites and saved lists survive a reset, as before.
 const RESET_KEYS: SettingKey[] = [
   "font", "customFont", "musicVolume", "sfxVolume", "blipVolume", "blipPitch",
-  "musicMuted", "sfxMuted", "blipMuted", "callwords", "showname",
+  "musicMuted", "sfxMuted", "blipMuted", "callwords", "textSpeed", "showname",
   "panTilt", "hideDesks", "widescreen", "showPenaltyBars", "showBackgroundPositions", "chatOffset", "disablePreanim", "emotePaging", "emotePageSize", "preanimGlow", "preanimGlowColor",
   "preanimGlowIntensity", "theme", "accent", "tabOrder", "offsetLockX", "offsetLockY",
 ];
@@ -166,6 +166,14 @@ const checkbox = (key: SettingKey) => ({
   checked: settings[key] as boolean,
   onChange: (e: Event) => setSetting(key, (e.target as HTMLInputElement).checked as never),
 });
+
+/** Keeps the text-speed box usable: empty or junk restores the default, the codec caps the range. */
+function setTextSpeed(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const parsed = Math.round(Number(input.value));
+  setSetting("textSpeed", input.value.trim() !== "" && Number.isFinite(parsed) ? parsed : 60);
+  input.value = String(settings.textSpeed);
+}
 
 /** Keeps the page-size box usable: empty or junk restores the default, the codec caps the range. */
 function setEmotePageSize(event: Event) {
@@ -476,6 +484,35 @@ onBeforeUnmount(() => {
 
     <section v-show="visible('chat')" class="section">
       <h3>Chat</h3>
+      <div class="field narrow">
+        <span id="text-speed-label" class="field-label">
+          Text speed <span class="value">{{ settings.textSpeed }} ms/letter</span>
+        </span>
+        <span class="inline">
+          <input
+            class="range speed-range"
+            type="range"
+            min="5"
+            max="100"
+            step="1"
+            :value="settings.textSpeed"
+            aria-labelledby="text-speed-label"
+            @input="setSetting('textSpeed', Number(($event.target as HTMLInputElement).value))"
+          />
+          <input
+            class="input speed-number"
+            type="number"
+            min="5"
+            max="100"
+            step="1"
+            :value="settings.textSpeed"
+            aria-label="Text speed in milliseconds per letter"
+            title="Type an exact delay, 5–100 ms per letter"
+            @change="setTextSpeed"
+          />
+        </span>
+      </div>
+      <p class="muted">Delay between letters and blips. Lower is faster; changing it applies to the next IC message.</p>
       <span class="field-label">Callwords: a sound plays when an IC message contains one</span>
       <ul v-if="settings.callwords.length" class="word-list">
         <li v-for="word in settings.callwords" :key="word">
@@ -689,6 +726,19 @@ h3 {
 
 .page-size {
   max-width: 160px;
+}
+
+.speed-range {
+  flex: 1;
+  min-width: 120px;
+}
+
+.speed-number {
+  width: 76px;
+  min-height: 36px;
+  padding: 0 8px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .field-label {

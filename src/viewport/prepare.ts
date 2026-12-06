@@ -1,5 +1,6 @@
 import { ChatMsg } from "./interfaces/ChatMsg";
-import { client, UPDATE_INTERVAL } from "../client";
+import { client } from "../client";
+import { settings } from "../core/settings";
 import { AO_HOST } from "../client/aoHost";
 import { SHOUTS } from "./constants/shouts";
 import mlConfig from "../utils/aoml";
@@ -95,7 +96,7 @@ const buildChatMsg = (packet: aolib.packets.MSToClient, char: CharacterInfo): Ch
     chatbox,
     blips: safeHtmlTags(msg_blips),
     // Render-loop state
-    speed: UPDATE_INTERVAL,
+    speed: settings.textSpeed,
   };
 };
 

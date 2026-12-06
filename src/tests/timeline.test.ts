@@ -24,6 +24,16 @@ describe("buildTimeline", () => {
     expect(kinds(events)).toEqual(["preanim@0", "talk@0", "idle@120"]);
   });
 
+  test("the speed sets the gap between letters (and blips)", () => {
+    const slow = buildTimeline({ ...base, speedMs: 100, chars: [..."abc"] });
+    expect(reveals(slow)).toEqual(["0@100", "1@200", "2@300"]);
+    expect(slow.filter((e) => e.kind === "blip").map((e) => e.at)).toEqual([100, 200, 300]);
+
+    const fast = buildTimeline({ ...base, speedMs: 5, chars: [..."abc"] });
+    expect(reveals(fast)).toEqual(["0@5", "1@10", "2@15"]);
+    expect(fast.filter((e) => e.kind === "blip").map((e) => e.at)).toEqual([5, 10, 15]);
+  });
+
   test("spaces reveal but don't blip", () => {
     const events = buildTimeline({ ...base, chars: [..."a b"] });
     expect(events.filter((e) => e.kind === "blip").map((e) => e.at)).toEqual([60, 180]);

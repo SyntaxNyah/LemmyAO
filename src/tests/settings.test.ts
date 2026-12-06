@@ -29,6 +29,7 @@ describe("settings", () => {
     expect(settings.disablePreanim).toBe(false);
     expect(settings.emotePaging).toBe(false);
     expect(settings.emotePageSize).toBe(20);
+    expect(settings.textSpeed).toBe(60);
   });
 
   test("the preanim opt-out reads the classic UI's key", () => {
@@ -41,6 +42,19 @@ describe("settings", () => {
     setSetting("showPenaltyBars", true);
     expect(settings.showPenaltyBars).toBe(true);
     expect(localStorage.getItem("showPenaltyBars")).toBe("true");
+  });
+
+  test("text speed is adjustable and clamped", () => {
+    setSetting("textSpeed", 5);
+    expect(settings.textSpeed).toBe(5);
+    expect(localStorage.getItem("textSpeed")).toBe("5");
+
+    setSetting("textSpeed", 100);
+    expect(settings.textSpeed).toBe(100);
+    setSetting("textSpeed", 1);
+    expect(settings.textSpeed).toBe(5);
+    setSetting("textSpeed", 500);
+    expect(settings.textSpeed).toBe(100);
   });
 
   test("emote paging is opt-in and remembers a clamped page size", () => {
