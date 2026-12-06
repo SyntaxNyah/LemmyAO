@@ -8,7 +8,7 @@ import { resizeChatbox } from "../dom/resizeChatbox";
 import { DeskModifier, EmoteModifier, Flip, ShoutModifier, Side } from "aolib-ts";
 import { renderGroupPeers, membersFromAdditionalChars } from "./groupRender";
 import { setupCharacterSlot } from "./mmd/applyEmote";
-import { setupSpineCharacterSlot } from "./spine/applyEmote";
+import { setupSpineCharacterSlot, syncSpineSlotOffset } from "./spine/applyEmote";
 import { charLayer, els } from "./elements";
 import { viewportState } from "./state";
 import { set_side } from "./utils/setSide";
@@ -235,6 +235,11 @@ export const setScene = (chatmsg: ChatMsg) => {
     // Vertical offsets.
     pairLayers.style.top = `${chatmsg.paired_offset?.y ?? 0}%`;
     charLayers.style.top = `${chatmsg.offset?.y ?? 0}%`;
+
+    // A spine canvas blanks the slot sprite and covers the game window, but
+    // the slot was just moved: re-sync the canvas so its drawing area follows
+    // the slot instead of slicing the character at its old edge.
+    syncSpineSlotOffset();
 
     // Pair order: 0 = speaker in front (default), 1 = speaker behind. The pair
     // layer precedes the char layer in the DOM, so the speaker stacks on top by
