@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import {
   dressLabel,
   dresslistUrl,
+  fetchIdollist,
   idolIdFromEnzaId,
   parseDresslist,
+  parseIdollist,
   parseShinyModel,
   resolveShinyCostume,
   spineDataUrls,
@@ -114,6 +116,38 @@ describe("fetchDresslist", () => {
     };
     const entries = await fetchDresslist(26, { cacheStorage: null, fetch: fetcher });
     expect(entries).toHaveLength(2);
+  });
+});
+
+describe("parseIdollist", () => {
+  const IDOLS = [
+    { idolId: 1, idolName: "櫻木真乃", nickName: "mano" },
+    { idolId: 26, idolName: "斑鳩ルカ", nickName: "luca" },
+    { idolId: "x", idolName: "No ID" },
+    null,
+  ];
+
+  test("keeps the named idols with usable IDs", () => {
+    expect(parseIdollist(IDOLS)).toEqual([
+      { idolId: "1", name: "櫻木真乃", nick: "mano" },
+      { idolId: "26", name: "斑鳩ルカ", nick: "luca" },
+    ]);
+  });
+
+  test("rejects a non-list response", () => {
+    expect(() => parseIdollist({})).toThrow();
+  });
+});
+
+describe("fetchIdollist", () => {
+  test("fetches the roster through the injected fetcher", async () => {
+    const fetcher = async (url: string) => {
+      expect(url).toBe("https://api.shinycolors.moe/spine/idollist");
+      return new Response(JSON.stringify([{ idolId: 26, idolName: "Luca", nickName: "luca" }]));
+    };
+    expect(await fetchIdollist({ cacheStorage: null, fetch: fetcher })).toEqual([
+      { idolId: "26", name: "Luca", nick: "luca" },
+    ]);
   });
 });
 

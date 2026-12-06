@@ -109,6 +109,8 @@ export function spineSkeleton() {
         events: [{ time: 0.5, name: "loop_start" }],
         bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 1.6, angle: 4 }] } },
       },
+      // A skill gesture: no loop_start, so it should freeze on its last frame.
+      skill1: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 0.6, angle: -3 }] } } },
     },
   });
 }

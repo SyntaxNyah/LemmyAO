@@ -10,6 +10,7 @@ let browser: Browser;
 const WEBGL_ARGS = ["--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"];
 
 const DRESS_API = "https://api.shinycolors.moe/spine/dresslist?idolId=26";
+const IDOLLIST_API = "https://api.shinycolors.moe/spine/idollist";
 const STAND_PATH = "spine/idols/stand/1040260010/";
 const CB_PATH = "spine/idols/cb/1040260010/";
 
@@ -31,7 +32,10 @@ const DRESSLIST = [
 
 /** Stubs for the dress API and every costume file, keyed by exact URL. */
 function costumeStubs(): Record<string, unknown> {
-  const stubs: Record<string, unknown> = { [DRESS_API]: DRESSLIST };
+  const stubs: Record<string, unknown> = {
+    [DRESS_API]: DRESSLIST,
+    [IDOLLIST_API]: [{ idolId: 26, idolName: "Test Idol", nickName: "luca" }],
+  };
   for (const path of [STAND_PATH, CB_PATH]) {
     const base = `${server.url}/shinycolors/${path}`;
     stubs[`${base}data.json`] = spineSkeleton();
@@ -98,7 +102,7 @@ describe("spine costumes", () => {
   test("the settings viewer loads a dress list, previews a costume, and serves repeats from the cache", async () => {
     const page = await openClient(browser, server, { stubs: costumeStubs() });
     watchPage(page);
-    const apiHits = requestLog(page, "api.shinycolors.moe");
+    const apiHits = requestLog(page, "dresslist?idolId=26");
     const costumeHits = requestLog(page, "1040260010");
     await joinAs(page, "Phoenix");
     await openSettings(page);
@@ -128,7 +132,7 @@ describe("spine costumes", () => {
     const names = await page.$$eval("[data-spine-animations] .check", (labels) =>
       labels.map((label) => label.textContent?.trim()),
     );
-    expect(names).toEqual(["wait", "talk", "lip_wait", "face_smile", "dance"]);
+    expect(names).toEqual(["wait", "talk", "lip_wait", "face_smile", "dance", "skill1"]);
     // Like the source viewer: `wait` starts checked (and playing).
     expect(
       await page.$eval("[data-spine-animations] .check input", (box) => (box as HTMLInputElement).checked),
@@ -191,21 +195,22 @@ describe("spine costumes", () => {
     expect(await page.$(".emotes .tile")).not.toBeNull();
     await page.$eval('[data-tab="live2d"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
     await page.click('[data-tab="live2d"]');
-    await page.type("[data-live2d-idol]", "26");
-    await page.click("[data-live2d-load]");
+    // The idol menu offers names from the roster API instead of raw IDs.
+    await page.waitForFunction(() => document.querySelectorAll("[data-live2d-idol] option").length > 1);
+    await page.select("[data-live2d-idol]", "26");
     await page.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length === 2);
     await page.click('[data-live2d-costume="stand"]');
     await page.waitForSelector('[data-live2d-body="talk"]');
     // One body animation, plus a lip_ overlay that merges with it.
     await page.click('[data-live2d-body="talk"]');
-    const overlay = await page.$(".live2d .checks input");
+    const overlay = await page.$('[data-live2d-overlay="lip_wait"]');
     expect(overlay).not.toBeNull();
     await overlay!.click();
     await say(page, "Objection!");
     await page.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
-    // Every supporting client learns the costume and animation from the wire.
+    // Every supporting client learns the exact costume path and animation.
     const wire = wires(page).find(
-      (line) => line.startsWith("C: MS#") && line.includes("sc:1040260010:talk+lip_wait"),
+      (line) => line.startsWith("C: MS#") && line.includes("sc:spine/idols/stand/1040260010/:talk+lip_wait"),
     );
     expect(wire).toBeDefined();
 
@@ -224,6 +229,13 @@ describe("spine costumes", () => {
     await page.click('[data-live2d-body="dance"]');
     await settle(2400); // past the clip's end
     expect(await page.$eval("[data-live2d-current]", (el) => el.textContent)).toContain("dance");
+    expect(await page.$(".live2d canvas")).not.toBeNull();
+
+    // A skill clip has no loop_start: it plays once and holds its last frame
+    // (no loop back to wait).
+    await page.click('[data-live2d-body="skill1"]');
+    await settle(1400); // past the clip's end
+    expect(await page.$eval("[data-live2d-current]", (el) => el.textContent)).toContain("skill1");
     expect(await page.$(".live2d canvas")).not.toBeNull();
   }, 90000);
 });

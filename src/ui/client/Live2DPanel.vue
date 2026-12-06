@@ -4,14 +4,25 @@ import { state } from "../../core/state";
 import {
   dressLabel,
   fetchDresslist,
+  fetchIdollist,
   idolIdFromEnzaId,
   parseShinyModel,
   spineDataUrls,
   type DressAsset,
   type DressEntry,
+  type IdolEntry,
 } from "../../spine/shinycolors";
-import { isOverlayAnimation, type SpineAnimation } from "../../spine/animations";
-import { enzaIdFromPath, loadPersona, savePersona, type SpinePersona } from "../../spine/persona";
+import type { SpineAnimation } from "../../spine/animations";
+import {
+  enzaIdFromPath,
+  loadPersona,
+  onePerCategory,
+  overlayCategory,
+  savePersona,
+  OVERLAY_CATEGORIES,
+  type OverlayCategory,
+  type SpinePersona,
+} from "../../spine/persona";
 import type { SpinePreview } from "../../spine/preview";
 
 // The Live2D tab: pick a ShinyColors costume and one body animation (+ any
@@ -24,6 +35,7 @@ import type { SpinePreview } from "../../spine/preview";
 // the same costume; clients without support show the missing sprite.
 const character = computed(() => state.self.character);
 const persona = ref<SpinePersona | null>(null);
+const idols = ref<IdolEntry[]>([]);
 const idolId = ref("");
 const busy = ref(false);
 const status = ref("");
@@ -36,10 +48,16 @@ let previewObserver: ResizeObserver | undefined;
 /** Guards against an old costume finishing after a newer choice. */
 let generation = 0;
 
-const bodyAnimations = computed(() => animations.value.filter((a) => !isOverlayAnimation(a.name)));
-const overlayAnimations = computed(() => animations.value.filter((a) => isOverlayAnimation(a.name)));
+const bodyAnimations = computed(() => animations.value.filter((a) => !overlayCategory(a.name)));
+const overlayGroups = computed(() =>
+  OVERLAY_CATEGORIES.map((category) => ({
+    category,
+    label: category.charAt(0).toUpperCase() + category.slice(1),
+    animations: animations.value.filter((a) => overlayCategory(a.name) === category),
+    current: persona.value?.overlays.find((name) => overlayCategory(name) === category) ?? "",
+  })).filter((group) => group.animations.length > 0),
+);
 const currentBody = computed(() => persona.value?.body ?? "");
-const currentOverlays = computed(() => persona.value?.overlays ?? []);
 
 /** The idol a character's shinycolors model points at, when it does. */
 function idolForModel(model: string): string {
@@ -63,11 +81,22 @@ watch(
     persona.value = name ? loadPersona(name) : null;
     idolId.value = name ? idolForModel(character.value?.model ?? "") : "";
     if (!name) return;
+    void loadIdols();
     if (idolId.value) await loadDresslist();
     if (persona.value) await showPersona(persona.value);
   },
   { immediate: true },
 );
+
+/** The idol roster for the menu; loaded once (cache-first). */
+async function loadIdols() {
+  if (idols.value.length > 0) return;
+  try {
+    idols.value = await fetchIdollist();
+  } catch {
+    // The menu stays empty; a model-derived idol still auto-loads costumes.
+  }
+}
 
 async function loadDresslist() {
   const idol = idolId.value.trim();
@@ -121,7 +150,9 @@ async function showPersona(selection: SpinePersona) {
     const body = available.has(selection.body)
       ? selection.body
       : result.animations.find((a) => a.name.toLowerCase() === "wait")?.name ?? result.animations[0]?.name;
-    const overlays = selection.overlays.filter((name) => available.has(name) && isOverlayAnimation(name));
+    const overlays = onePerCategory(
+      selection.overlays.filter((name) => available.has(name) && overlayCategory(name)),
+    );
     if (body) preview.toggle(body, true);
     for (const name of overlays) preview.toggle(name, true);
     const normalized: SpinePersona = { ...selection, body: body ?? "wait", overlays };
@@ -148,11 +179,16 @@ function pickBody(name: string) {
   if (character.value) savePersona(character.value.name, next);
 }
 
-function toggleOverlay(name: string, on: boolean) {
+/** One overlay per category, radio-style; `""` clears the category. */
+function pickOverlay(category: OverlayCategory, name: string) {
   const current = persona.value;
   if (!current) return;
-  preview?.toggle(name, on);
-  const overlays = on ? [...new Set([...current.overlays, name])] : current.overlays.filter((o) => o !== name);
+  const previous = current.overlays.find((overlay) => overlayCategory(overlay) === category);
+  if (previous === name) return;
+  if (previous) preview?.toggle(previous, false);
+  if (name) preview?.toggle(name, true);
+  const overlays = current.overlays.filter((overlay) => overlayCategory(overlay) !== category);
+  if (name) overlays.push(name);
   const next = { ...current, overlays };
   persona.value = next;
   if (character.value) savePersona(character.value.name, next);
@@ -203,15 +239,16 @@ onBeforeUnmount(() => {
         Live2D-capable clients stream her from the ShinyColors API; others get the missing sprite.
       </p>
       <div class="inline">
-        <input
+        <select
           v-model="idolId"
           class="input"
-          inputmode="numeric"
-          placeholder="Idol ID, e.g. 26"
-          aria-label="ShinyColors idol ID"
+          aria-label="ShinyColors idol"
           data-live2d-idol
-        />
-        <button class="btn" :disabled="busy" data-live2d-load @click="loadDresslist">Load costumes</button>
+          @change="loadDresslist"
+        >
+          <option value="">Choose an idol…</option>
+          <option v-for="idol in idols" :key="idol.idolId" :value="idol.idolId">{{ idol.name }}</option>
+        </select>
         <button class="btn" :disabled="!persona" data-live2d-clear @click="clearPersona">Use sprites</button>
       </div>
       <p v-if="status" :class="error ? 'danger-text' : 'muted'" role="status" data-live2d-status>{{ status }}</p>
@@ -249,14 +286,26 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </section>
-        <section v-if="overlayAnimations.length" class="group">
-          <h3>Overlays <span class="muted">(face, lip, eye — these merge)</span></h3>
+        <section v-for="group in overlayGroups" :key="group.category" class="group">
+          <h3>{{ group.label }} <span class="muted">(one, merges with the body)</span></h3>
           <div class="checks">
-            <label v-for="animation in overlayAnimations" :key="animation.name" class="check">
+            <label class="check">
               <input
-                type="checkbox"
-                :checked="currentOverlays.includes(animation.name)"
-                @change="toggleOverlay(animation.name, ($event.target as HTMLInputElement).checked)"
+                type="radio"
+                :name="`live2d-${group.category}`"
+                :checked="!group.current"
+                :data-live2d-overlay-none="group.category"
+                @change="pickOverlay(group.category, '')"
+              />
+              None
+            </label>
+            <label v-for="animation in group.animations" :key="animation.name" class="check">
+              <input
+                type="radio"
+                :name="`live2d-${group.category}`"
+                :checked="group.current === animation.name"
+                :data-live2d-overlay="animation.name"
+                @change="pickOverlay(group.category, animation.name)"
               />
               {{ animation.name }}
             </label>

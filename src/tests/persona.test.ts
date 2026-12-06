@@ -4,10 +4,11 @@ import {
   encodePersona,
   enzaIdFromPath,
   loadPersona,
+  onePerCategory,
+  overlayCategory,
   savePersona,
   type SpinePersona,
 } from "../spine/persona";
-import { isOverlayAnimation } from "../spine/animations";
 
 const PERSONA: SpinePersona = {
   enzaId: "1040260010",
@@ -24,44 +25,61 @@ class FakeStorage {
   removeItem = (key: string): void => void this.data.delete(key);
 }
 
-describe("isOverlayAnimation", () => {
-  test("face, lip and eye clips are overlays; bodies are not", () => {
-    expect(isOverlayAnimation("face_smile")).toBe(true);
-    expect(isOverlayAnimation("lip_wait")).toBe(true);
-    expect(isOverlayAnimation("Eye_Left")).toBe(true);
-    expect(isOverlayAnimation("wait")).toBe(false);
-    expect(isOverlayAnimation("smile1")).toBe(false);
-    expect(isOverlayAnimation("")).toBe(false);
+describe("overlay categories", () => {
+  test("face, eye and lip clips are overlays; bodies are not", () => {
+    expect(overlayCategory("face_smile")).toBe("face");
+    expect(overlayCategory("Eye_Left")).toBe("eye");
+    expect(overlayCategory("lip_wait")).toBe("lip");
+    expect(overlayCategory("wait")).toBeNull();
+    expect(overlayCategory("")).toBeNull();
+  });
+
+  test("onePerCategory keeps the first of each category", () => {
+    expect(onePerCategory(["lip_smile", "lip_wait", "eye_left", "smile1", "face_sad"])).toEqual([
+      "lip_smile",
+      "eye_left",
+      "face_sad",
+    ]);
   });
 });
 
 describe("encodePersona / decodePersona", () => {
-  test("a body and its overlays round-trip through the emote field", () => {
+  test("the exact costume path and animation round-trip through the emote field", () => {
     const encoded = encodePersona(PERSONA);
-    expect(encoded).toBe("sc:1040260010:smile1+lip_wait+face_smile");
+    expect(encoded).toBe("sc:spine/idols/stand/1040260010/:smile1+lip_wait+face_smile");
     expect(decodePersona(encoded)).toEqual({
       enzaId: "1040260010",
+      path: "spine/idols/stand/1040260010/",
       body: "smile1",
       overlays: ["lip_wait", "face_smile"],
     });
   });
 
-  test("only face/lip/eye clips survive as overlays; junk is dropped", () => {
-    const encoded = encodePersona({ ...PERSONA, overlays: ["smile2", "lip_anger", "not valid!"] });
-    expect(encoded).toBe("sc:1040260010:smile1+lip_anger");
-    expect(decodePersona("sc:1040260010:wait+smile2+eye_left")?.overlays).toEqual(["eye_left"]);
+  test("the costume type is preserved (stand_costume vs stand)", () => {
+    const costume = { ...PERSONA, path: "spine/idols/stand_costume/1040260010/" };
+    expect(encodePersona(costume)).toContain("sc:spine/idols/stand_costume/1040260010/:");
+    expect(decodePersona(encodePersona(costume))?.path).toBe("spine/idols/stand_costume/1040260010/");
+  });
+
+  test("only face/eye/lip clips survive as overlays, one per category", () => {
+    const encoded = encodePersona({ ...PERSONA, overlays: ["smile2", "lip_anger", "lip_wait", "not valid!"] });
+    expect(encoded).toBe("sc:spine/idols/stand/1040260010/:smile1+lip_anger");
+    expect(decodePersona("sc:spine/idols/stand/1040260010/:wait+smile2+eye_left+eye_right")?.overlays).toEqual([
+      "eye_left",
+    ]);
   });
 
   test("a missing body defaults to wait", () => {
-    expect(encodePersona({ ...PERSONA, body: "" })).toBe("sc:1040260010:wait+lip_wait+face_smile");
-    expect(decodePersona("sc:1040260010:")?.body).toBe("wait");
+    expect(encodePersona({ ...PERSONA, body: "" })).toBe("sc:spine/idols/stand/1040260010/:wait+lip_wait+face_smile");
+    expect(decodePersona("sc:spine/idols/stand/1040260010/:")?.body).toBe("wait");
   });
 
   test("anything that isn't a persona decodes to null", () => {
     expect(decodePersona("normal")).toBeNull();
     expect(decodePersona("sc:")).toBeNull();
     expect(decodePersona("sc:luca:wait")).toBeNull();
-    expect(decodePersona("sc:123:wait")).toBeNull();
+    expect(decodePersona("sc:spine/idols/stand/:wait")).toBeNull();
+    expect(decodePersona("sc:../etc/:wait")).toBeNull();
     expect(decodePersona(null)).toBeNull();
   });
 });
@@ -105,3 +123,4 @@ describe("persona storage", () => {
     savePersona("Luca", PERSONA, null);
   });
 });
+

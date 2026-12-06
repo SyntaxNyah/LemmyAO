@@ -117,6 +117,39 @@ export async function fetchDresslist(
   return parseDresslist(await response.json());
 }
 
+/** The idol roster, so the UI can offer names instead of raw IDs. */
+export const SHINYCOLORS_IDOLLIST = `${SHINYCOLORS_API}/idollist`;
+
+export interface IdolEntry {
+  idolId: string;
+  name: string;
+  nick: string;
+}
+
+/** Validates and normalizes the idol list response. */
+export function parseIdollist(value: unknown): IdolEntry[] {
+  if (!Array.isArray(value)) throw new Error("The idol list response is not a list.");
+  const idols: IdolEntry[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") continue;
+    const row = raw as Record<string, unknown>;
+    const idolId = String(row.idolId ?? "").trim();
+    if (!/^\d+$/.test(idolId)) continue;
+    idols.push({
+      idolId,
+      name: String(row.idolName ?? row.nickName ?? idolId),
+      nick: String(row.nickName ?? ""),
+    });
+  }
+  return idols;
+}
+
+/** Fetches (cache-first) the idol list. */
+export async function fetchIdollist(options: SpineFetchOptions = {}): Promise<IdolEntry[]> {
+  const response = await cachedFetch(SHINYCOLORS_IDOLLIST, options);
+  return parseIdollist(await response.json());
+}
+
 // --- streaming ShinyColors costumes as characters -------------------------
 
 export type ShinyModel =

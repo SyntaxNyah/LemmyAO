@@ -92,8 +92,8 @@ export class SpineController {
   }
 
   /**
-   * Loads the costume a Live2D persona names (resolved via the dress-list API
-   * and streamed cache-first through the ShinyColors proxy) and its emote.
+   * Loads the exact costume a Live2D persona names (its folder path travels on
+   * the wire, so `stand` vs `stand_costume` can't be confused) and its emote.
    * `playPreanim` is the sender's Preanim checkbox: whether the clip's intro
    * plays before its loop segment.
    */
@@ -104,14 +104,7 @@ export class SpineController {
     playPreanim: boolean,
   ): Promise<SpineInfo | null> {
     this.host = host;
-    const modelFile = `shinycolors:${persona.enzaId}`;
-    let costumePath: string | null = null;
-    try {
-      costumePath = (await resolveShinyCostume(modelFile)).path;
-    } catch (error) {
-      console.warn(`Failed to resolve the spine costume for ${charName}:`, error);
-      return null;
-    }
+    const modelFile = `shinycolors:${persona.path}`;
     const asset = await this.loadModel(charName, modelFile);
     if (!asset) return null;
     const body =
@@ -131,7 +124,7 @@ export class SpineController {
       preanimDurationMs: 0,
       animation: body,
       overlays,
-      costumePath,
+      costumePath: persona.path,
     };
   }
 
@@ -197,16 +190,14 @@ export class SpineController {
         // plays (per the sender's Preanim box) and the clip then keeps looping
         // from that point instead of snapping back to wait. Only the loop
         // restarts skip the intro; an unticked Preanim box skips it up front.
+        // Clips without a loop_start (skill gestures) play once and hold
+        // their last frame — they are meant to be seen briefly.
         const loopStart = asset.loopStarts.get(body);
         const track = state.setAnimation(0, body, false);
-        // Remember the body so its end can restart the loop segment (or fall
-        // back to the idle when the clip has no loop_start).
-        this.personaLoop = { asset, animation: body };
-        if (loopStart !== undefined && !info.playPreanim) {
-          if (track) (track as { trackTime?: number }).trackTime = loopStart;
-        } else if (loopStart === undefined && idle) {
-          // Fallback if the clip has no loop_start: settle back into the idle.
-          state.addAnimation(0, idle, true, 0);
+        this.personaLoop = null;
+        if (loopStart !== undefined) {
+          this.personaLoop = { asset, animation: body };
+          if (!info.playPreanim && track) (track as { trackTime?: number }).trackTime = loopStart;
         }
       }
     } else {

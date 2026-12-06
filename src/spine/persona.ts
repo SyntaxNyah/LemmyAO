@@ -1,51 +1,71 @@
 /**
  * A "Live2D persona": the ShinyColors costume a player picked in the Live2D
- * tab, plus her animation: one body animation and any `face_`/`lip_`/`eye_`
- * overlays (those merge cleanly; two body animations don't).
+ * tab, plus her animation: one body animation and at most one overlay per
+ * category (`face_`, `eye_`, `lip_`), which merge cleanly with the body.
  *
- * It rides in the MS emote field as `sc:<enzaId>:<body>+<overlay>+…`, so every
- * supporting client resolves the same costume from the ShinyColors API and
- * streams it into the viewport. Clients without support look for that sprite
- * name and show the missing sprite (accepted trade-off).
+ * It rides in the MS emote field as `sc:<costume path>:<body>+<overlays>`, so
+ * every supporting client resolves the exact costume folder (important:
+ * `stand` and `stand_costume` share an enza ID) and streams it into the
+ * viewport. Clients without support show the missing sprite.
  */
 
-import { isOverlayAnimation } from "./animations";
+export const OVERLAY_CATEGORIES = ["face", "eye", "lip"] as const;
+
+export type OverlayCategory = (typeof OVERLAY_CATEGORIES)[number];
 
 export interface SpinePersona {
   enzaId: string;
-  /** Costume folder, e.g. `spine/idols/stand/1040260010/`. */
+  /** The exact costume folder, e.g. `spine/idols/stand_costume/1040260010/`. */
   path: string;
   /** The dress name, for the UI. */
   label: string;
   /** The single body animation (`wait` when the player hasn't picked one). */
   body: string;
-  /** `face_`/`lip_`/`eye_` overlay animations layered over the body. */
+  /** At most one `face_`/`eye_`/`lip_` overlay per category. */
   overlays: string[];
 }
 
 /** What the emote field carries on the wire. */
 export interface WirePersona {
   enzaId: string;
+  path: string;
   body: string;
   overlays: string[];
 }
 
 const WIRE_PREFIX = "sc:";
 const STORAGE_KEY = "live2dPersonas";
-/** A persona past this many overlays is certainly junk. */
-const MAX_OVERLAYS = 6;
 
-/** Only characters the `+`/`:` wire separators can't split survive encoding. */
+/** Only characters the `:`/`+` wire separators can't split survive encoding. */
 const cleanAnimation = (name: string) => String(name ?? "").replace(/[+:#\s]/g, "");
 
+/** The category an overlay belongs to, or null for body animations. */
+export function overlayCategory(name: string): OverlayCategory | null {
+  const match = /^(face|eye|lip)_/i.exec(String(name ?? ""));
+  return match ? (match[1].toLowerCase() as OverlayCategory) : null;
+}
+
+/** Keeps at most one overlay per category (the first seen wins). */
+export function onePerCategory(names: readonly string[]): string[] {
+  const seen = new Set<OverlayCategory>();
+  const out: string[] = [];
+  for (const name of names) {
+    const category = overlayCategory(name);
+    if (!category || seen.has(category)) continue;
+    seen.add(category);
+    out.push(name);
+  }
+  return out;
+}
+
 /** Encodes a persona into the MS emote field. */
-export function encodePersona(persona: Pick<SpinePersona, "enzaId" | "body" | "overlays">): string {
+export function encodePersona(
+  persona: Pick<SpinePersona, "path" | "body" | "overlays">,
+): string {
+  const path = String(persona.path ?? "").replace(/^\/+/, "");
   const body = cleanAnimation(persona.body) || "wait";
-  const overlays = persona.overlays
-    .map(cleanAnimation)
-    .filter((name) => name && isOverlayAnimation(name))
-    .slice(0, MAX_OVERLAYS);
-  return `${WIRE_PREFIX}${persona.enzaId}:${[body, ...overlays].join("+")}`;
+  const overlays = onePerCategory(persona.overlays.map(cleanAnimation).filter(Boolean));
+  return `${WIRE_PREFIX}${path}:${[body, ...overlays].join("+")}`;
 }
 
 /** Decodes a persona from an emote field, or null when it isn't one. */
@@ -53,19 +73,20 @@ export function decodePersona(emote: string | null | undefined): WirePersona | n
   const value = String(emote ?? "").trim();
   if (!value.toLowerCase().startsWith(WIRE_PREFIX)) return null;
   const rest = value.slice(WIRE_PREFIX.length);
-  const colon = rest.indexOf(":");
+  const colon = rest.lastIndexOf(":");
   if (colon <= 0) return null;
-  const enzaId = rest.slice(0, colon);
-  if (!/^\d{6,}$/.test(enzaId)) return null;
+  const path = rest.slice(0, colon).replace(/^\/+/, "");
+  if (!path || path.includes("..") || !/^[\w./-]+$/.test(path)) return null;
+  const enzaId = enzaIdFromPath(path);
+  if (!enzaId) return null;
   const parts = rest
     .slice(colon + 1)
     .split("+")
     .map(cleanAnimation)
     .filter(Boolean);
   const body = parts.shift() || "wait";
-  // Anything but an overlay after the body came from junk; drop it.
-  const overlays = parts.filter((name) => isOverlayAnimation(name)).slice(0, MAX_OVERLAYS);
-  return { enzaId, body, overlays };
+  const overlays = onePerCategory(parts.filter((name) => overlayCategory(name)));
+  return { enzaId, path, body, overlays };
 }
 
 /** The costume ID a folder path ends with (its last segment), or null. */
@@ -101,7 +122,7 @@ function readAll(storage: StorageLike | null): Record<string, SpinePersona> {
         label: String(persona.label ?? ""),
         body: String(persona.body ?? "wait") || "wait",
         overlays: Array.isArray(persona.overlays)
-          ? persona.overlays.map(String).filter((name) => !!name && isOverlayAnimation(name))
+          ? onePerCategory(persona.overlays.map(String).filter(Boolean))
           : [],
       };
     }

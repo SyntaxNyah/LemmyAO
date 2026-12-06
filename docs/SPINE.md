@@ -97,29 +97,31 @@ model = shinycolors:1040260010
 ```
 
 For a streamed character the sprite emote grid is replaced by a note
-pointing at the **Live2D tab** (next to Chatlog). The tab is where you pick
-what your messages show, for any character — a streamed one, or a normal AO
-character you want to "overwrite" with a costume:
+pointing at the **Live2D tab** (next to Chatlog). The flow there:
 
-- **one body animation** (`wait`, `smile1`, …) — body animations can't be
-  combined, so it's a single choice;
-- **any overlays** among the `face_`/`lip_`/`eye_` clips, which merge cleanly
-  with the body and with each other;
-- a live preview; `wait` stays the idle state between emotes.
+1. pick an idol from the menu (names come from `/spine/idollist`); her
+   costumes load automatically,
+2. pick a costume — the exact variant folder is what plays everywhere, even
+   when several variants (`stand` vs `stand_costume`) share a costume ID,
+3. pick **one body animation** (`wait`, `smile1`, …) and optionally **one
+   overlay per category** — `face_*`, `eye_*` and `lip_*` are separate radio
+   groups; they merge cleanly with the body,
+4. the preview follows your picks; `wait` stays the idle state.
 
 Body clips that carry the ShinyColors `loop_start` event follow the sender's
 **Preanim** checkbox in the IC options: ticked, the intro plays and the clip
 then keeps looping from the loop point; unticked, it starts straight at the
 loop point. The loop point is read from the skeleton data itself, so it works
-from the very first play. Clips without the event settle into `wait` after
-one play.
+from the very first play. Clips without the event (skill gestures) play once
+and **hold their last frame** — they are meant to be seen briefly.
 
 The choice is saved per character (in your browser) and rides in every
-message's emote field as `sc:<enzaId>:<body>+<overlay>…`. Every
-Live2D-capable client decodes it, fetches the same costume (cache-first) and
-plays the animation mix; clients without support only see the sprite name and
-show the missing sprite ("missingno"). The buttons in the tab update the
-preview immediately, and **Use sprites** clears the choice.
+message's emote field as `sc:<costume path>:<body>+<overlays>`. Every
+Live2D-capable client resolves that exact folder (cache-first through the
+ShinyColors proxy) and plays the animation mix; clients without support only
+see the sprite name and show the missing sprite ("missingno"). The buttons in
+the tab update the preview immediately, and **Use sprites** clears the
+choice.
 
 ## ShinyColors costume viewer
 
