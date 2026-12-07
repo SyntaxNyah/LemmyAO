@@ -15,6 +15,7 @@ import {
 } from "./persona";
 import { nikkeUrls } from "./nikke";
 import { resolveArkCostume } from "./arknights";
+import { resolveCounterCostume } from "./counterside";
 import { resolveShinyCostume, spineDataUrls } from "./shinycolors";
 
 /** The costume to ghost-render, in the shape `SpinePreview.show` accepts. */
@@ -33,6 +34,7 @@ export interface GhostDeps {
   storage?: Parameters<typeof loadPersona>[1];
   shinyCostume?: (spec: string) => Promise<{ urls: { json: string; atlas: string } }>;
   arkCostume?: (path: string) => Promise<{ urls: { skel: string; atlas: string } }>;
+  counterCostume?: (path: string) => Promise<{ urls: { json: string; atlas: string } }>;
 }
 
 type GhostCharacter = { name: string; model?: string } | null | undefined;
@@ -45,6 +47,11 @@ async function personaCostume(persona: SpinePersona, deps: GhostDeps): Promise<G
   if (persona.path.toLowerCase().startsWith("arknights/")) {
     const costume = await (deps.arkCostume ?? resolveArkCostume)(persona.path);
     return { urls: { skel: costume.urls.skel, atlas: costume.urls.atlas, pma: true }, body, overlays, zoom };
+  }
+  // Counter:Side models are Spine 3.7 JSON files on the Asset_spine archive.
+  if (persona.path.toLowerCase().startsWith("counter/")) {
+    const costume = await (deps.counterCostume ?? resolveCounterCostume)(persona.path);
+    return { urls: { json: costume.urls.json, atlas: costume.urls.atlas }, body, overlays, zoom };
   }
   // The path names its source: Nikke costumes stream from their own host,
   // ShinyColors folders through the /shinycolors/ proxy.

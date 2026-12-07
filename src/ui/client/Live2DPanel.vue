@@ -39,6 +39,19 @@ import {
   type ArkManifest,
   type ArkSubId,
 } from "../../spine/arknights";
+import {
+  CS_GROUPS,
+  counterPath,
+  counterTargetFromPath,
+  csCategories,
+  csGroupOf,
+  csItems,
+  csModelFor,
+  fetchCsManifest,
+  resolveCounterCostume,
+  type CsGroupId,
+  type CsManifest,
+} from "../../spine/counterside";
 import ComboBox, { type ComboItem } from "../components/ComboBox.vue";
 import { settings, setSetting } from "../../core/settings";
 import {
@@ -139,8 +152,8 @@ const currentBody = computed(() => persona.value?.body ?? "");
 /** The persona's zoom percent (100 when nothing was picked yet). */
 const zoom = computed(() => persona.value?.zoom ?? ZOOM_DEFAULT);
 
-/** Which host the costume comes from: ShinyColors, Nikke or Arknights. */
-type PersonaSource = "shiny" | "nikke" | "ark";
+/** Which host the costume comes from: ShinyColors, Nikke, Arknights or Counter:Side. */
+type PersonaSource = "shiny" | "nikke" | "ark" | "counter";
 const source = ref<PersonaSource>("shiny");
 const nikke = ref<NikkeCostume[]>([]);
 const nikkeQuery = ref("");
@@ -186,6 +199,42 @@ const arkCount = computed(() => {
   return `${total} model${total === 1 ? "" : "s"}`;
 });
 
+// Counter:Side: one manifest with 13 categories, grouped into four picker
+// groups (employees, illustrations, trophies, effects/UI).
+const csManifest = ref<CsManifest | null>(null);
+const csLoading = ref(false);
+const csQuery = ref("");
+const csGroup = ref<CsGroupId>("employees");
+const csCategory = ref("");
+const isCounter = computed(() => persona.value?.path.startsWith("counter/") ?? false);
+const csCategoryOptions = computed(() =>
+  csManifest.value ? csCategories(csManifest.value, csGroup.value) : [],
+);
+const csResults = computed(() =>
+  csManifest.value
+    ? csItems(csManifest.value, csGroup.value, csCategory.value, csQuery.value, 50)
+    : [],
+);
+const csChoices = computed<ComboItem[]>(() =>
+  csResults.value.map((item) => ({
+    key: `${item.model.bundle}/${item.model.variant}`,
+    label: item.label,
+    hint: item.hint,
+  })),
+);
+const csCount = computed(() => {
+  if (csLoading.value) return "Loading Counter:Side models\u2026";
+  if (!csManifest.value) return "";
+  const total = csItems(
+    csManifest.value,
+    csGroup.value,
+    csCategory.value,
+    csQuery.value,
+    Number.MAX_SAFE_INTEGER,
+  ).length;
+  return `${total} model${total === 1 ? "" : "s"}`;
+});
+
 /** The idol a character's shinycolors model points at, when it does. */
 function idolForModel(model: string): string {
   const parsed = parseShinyModel(model);
@@ -211,7 +260,8 @@ watch(
     // ShinyColors idol flow.
     const savedNikke = persona.value?.path.startsWith("nikke/") ?? false;
     const savedArk = persona.value?.path.startsWith("arknights/") ?? false;
-    source.value = savedNikke ? "nikke" : savedArk ? "ark" : "shiny";
+    const savedCounter = persona.value?.path.startsWith("counter/") ?? false;
+    source.value = savedNikke ? "nikke" : savedArk ? "ark" : savedCounter ? "counter" : "shiny";
     // Rendering off (low-end GPU / crash fallback): keep the saved choice but
     // load and preview nothing until it is turned back on.
     if (!settings.live2d) return;
@@ -223,6 +273,20 @@ watch(
       if (entry) {
         arkCategory.value = arkCategoryOf(entry);
         arkSub.value = arkSubForEntry(entry);
+      }
+      if (persona.value) await showPersona(persona.value);
+      return;
+    }
+    if (savedCounter) {
+      await loadCounterManifest();
+      const target = counterTargetFromPath(persona.value?.path ?? "");
+      const model =
+        target && csManifest.value
+          ? csModelFor(csManifest.value, target.bundle, target.variant)
+          : undefined;
+      if (model) {
+        csGroup.value = csGroupOf(model.category);
+        csCategory.value = model.category;
       }
       if (persona.value) await showPersona(persona.value);
       return;
@@ -363,6 +427,57 @@ function pickArk(item: ComboItem) {
   void selectArknights(String(item.key));
 }
 
+/** The Counter:Side manifest (13 categories), loaded once per session. */
+async function loadCounterManifest() {
+  if (csManifest.value || csLoading.value) return;
+  csLoading.value = true;
+  try {
+    csManifest.value = await fetchCsManifest();
+  } catch (failure) {
+    status.value = failure instanceof Error ? failure.message : "Could not load the Counter:Side models.";
+    error.value = true;
+  } finally {
+    csLoading.value = false;
+  }
+}
+
+/** Switches the Counter:Side picker group and clears its category/search. */
+function setCsGroup(group: CsGroupId) {
+  csGroup.value = group;
+  csCategory.value = "";
+  csQuery.value = "";
+}
+
+function setCsCategory(category: string) {
+  csCategory.value = category;
+  csQuery.value = "";
+}
+
+/** Applies a Counter:Side archive model as the character's persona. */
+async function selectCounter(bundle: string, variant: string) {
+  const name = character.value?.name;
+  const model = csManifest.value ? csModelFor(csManifest.value, bundle, variant) : undefined;
+  if (!name || !model) return;
+  const next: SpinePersona = {
+    enzaId: `${model.bundle}/${model.variant}`,
+    path: counterPath(model.bundle, model.variant),
+    label: model.displayName || model.name,
+    body: "idle",
+    overlays: [],
+    zoom: ZOOM_DEFAULT,
+  };
+  persona.value = next;
+  savePersona(name, next);
+  await showPersona(next);
+}
+
+function pickCounter(item: ComboItem) {
+  const key = String(item.key);
+  const slash = key.indexOf("/");
+  if (slash <= 0) return;
+  void selectCounter(key.slice(0, slash), key.slice(slash + 1));
+}
+
 /** Switches the costume source shown in the tab. */
 function switchSource(next: PersonaSource) {
   source.value = next;
@@ -372,6 +487,10 @@ function switchSource(next: PersonaSource) {
   }
   if (next === "ark") {
     void loadArkManifest();
+    return;
+  }
+  if (next === "counter") {
+    void loadCounterManifest();
     return;
   }
   const name = character.value?.name;
@@ -457,9 +576,11 @@ async function showPersona(selection: SpinePersona) {
     preview ??= new Preview();
     const urls = selection.path.startsWith("arknights/")
       ? { ...(await resolveArkCostume(selection.path)).urls, pma: true }
-      : selection.path.startsWith("nikke/")
-        ? nikkeUrls(selection.path)
-        : spineDataUrls(selection.path);
+      : selection.path.startsWith("counter/")
+        ? (await resolveCounterCostume(selection.path)).urls
+        : selection.path.startsWith("nikke/")
+          ? nikkeUrls(selection.path)
+          : spineDataUrls(selection.path);
     const result = await preview.show(
       canvas.value,
       urls,
@@ -643,6 +764,15 @@ onBeforeUnmount(() => {
           @click="switchSource('ark')"
         >
           Arknights
+        </button>
+        <button
+          class="btn"
+          :class="{ 'btn-primary': source === 'counter' }"
+          type="button"
+          data-live2d-source="counter"
+          @click="switchSource('counter')"
+        >
+          Counter:Side
         </button>
       </div>
 
@@ -832,6 +962,55 @@ onBeforeUnmount(() => {
         />
         <p class="muted" data-live2d-ark-count>{{ arkCount }}</p>
         <p v-if="isArk" class="muted">Streams this model's own animations; pick another body clip below.</p>
+        <p v-else class="muted">Pick a model to use it in court.</p>
+      </section>
+      <section v-if="source === 'counter'" class="group">
+        <h3>Counter:Side model</h3>
+        <div class="sources" role="group" aria-label="Counter:Side group">
+          <button
+            v-for="group in CS_GROUPS"
+            :key="group.id"
+            class="btn"
+            :class="{ 'btn-primary': csGroup === group.id }"
+            type="button"
+            :data-live2d-cs-group="group.id"
+            @click="setCsGroup(group.id)"
+          >
+            {{ group.label }}
+          </button>
+        </div>
+        <div class="sources" role="group" aria-label="Counter:Side category">
+          <button
+            class="btn"
+            :class="{ 'btn-primary': csCategory === '' }"
+            type="button"
+            data-live2d-cs-category="all"
+            @click="setCsCategory('')"
+          >
+            All
+          </button>
+          <button
+            v-for="category in csCategoryOptions"
+            :key="category.id"
+            class="btn"
+            :class="{ 'btn-primary': csCategory === category.id }"
+            type="button"
+            :data-live2d-cs-category="category.id"
+            @click="setCsCategory(category.id)"
+          >
+            {{ category.label }} <span class="muted">({{ category.count }})</span>
+          </button>
+        </div>
+        <ComboBox
+          v-model="csQuery"
+          :items="csChoices"
+          label="Counter:Side models"
+          placeholder="Search employees, illustrations, trophies..."
+          :empty-text="csLoading ? 'Loading Counter:Side models...' : 'No Counter:Side models match.'"
+          @pick="pickCounter"
+        />
+        <p class="muted" data-live2d-cs-count>{{ csCount }}</p>
+        <p v-if="isCounter" class="muted">Streams this model's own animations; pick another body clip below.</p>
         <p v-else class="muted">Pick a model to use it in court.</p>
       </section>
     </template>

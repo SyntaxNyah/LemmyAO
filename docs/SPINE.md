@@ -306,3 +306,37 @@ Assets belong to HYPERGRYPH; the repository is a community extraction for
 study. Only the manifest and the model files are fetched - nothing is vendored
 here - and every response goes through the shared `lemmyao-spine-v1` cache.
 
+## Counter:Side models
+
+The Live2D tab's **Counter:Side** source streams from the community
+[Asset_spine archive](https://github.com/terabraincs/Asset_spine). Its
+`spine/manifest.json` lists every model with its own JSON/atlas URLs:
+
+- **Employees** - combat animations and SD chibis (478 + 498 models).
+- **Illustrations** - full standing art and operator variants (636 + 42 + 255).
+- **Trophies** - skill/decorative/unit trophies (124 + 154 + 56 + 35).
+- **Effects & UI** - battle effects and event scenes (279 + 46).
+
+Skeletons are **Spine 3.7 JSON** (`3.7.93`), parsed by the bundled 3.7
+runtime. The archive lives on `raw.githubusercontent.com` (CORS `*`), so no
+proxy is needed; the repository is far past jsDelivr's package limit, so raw
+GitHub is the only host. Everything is cache-first through
+`lemmyao-spine-v1`.
+
+Pick a model from the **Counter:Side** section of the Live2D tab:
+
+1. choose a group: **Employees**, **Illustrations**, **Trophies** or
+   **Effects & UI**;
+2. narrow by the archive's category (counts shown) or leave **All**;
+3. search by display name, asset name or bundle, then pick a model.
+
+The persona path is `counter/<bundle>/<variant>` and the wire payload is
+`sc:counter/<bundle>/<variant>:<body>*<zoom>`. Bodies come from the skeleton
+(`ASTAND` is the idle, plus `RUN`, `ATTACK1`, damage clips, trophy/effect
+clips). Model lookup is case-insensitive because AO lowercases the emote
+field on the way back. The offset-pad ghost and the preview camera work as for
+every other source. Clients that do not support personas show the missing
+sprite (no crash), and a client with Live2D disabled renders the character's
+2D emote instead. Assets belong to NEXON/Studiobside; the archive is community
+storage for study.
+

@@ -148,4 +148,33 @@ describe("resolveGhostCostume", () => {
       zoom: 100,
     });
   });
+
+  test("a Counter:Side persona ghosts its JSON model URLs", async () => {
+    const storage = new FakeStorage();
+    savePersona(
+      "Luka",
+      {
+        enzaId: "ab_unit_game/M_TANK",
+        path: "counter/ab_unit_game/M_TANK",
+        label: "Heavy Tank",
+        body: "ASTAND",
+        overlays: [],
+        zoom: 100,
+      },
+      storage,
+    );
+    const counterCostume = async (path: string) => ({
+      urls: { json: `https://cs/${path}.json`, atlas: `https://cs/${path}.atlas` },
+    });
+    const ghost = await resolveGhostCostume({ name: "Luka", model: "" }, HOST, { storage, counterCostume });
+    expect(ghost).toEqual({
+      urls: {
+        json: "https://cs/counter/ab_unit_game/M_TANK.json",
+        atlas: "https://cs/counter/ab_unit_game/M_TANK.atlas",
+      },
+      body: "ASTAND",
+      overlays: [],
+      zoom: 100,
+    });
+  });
 });

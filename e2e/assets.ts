@@ -153,13 +153,31 @@ export function arkSkeleton() {
   });
 }
 
+/**
+ * A minimal spine 3.7 skeleton shaped like a Counter:Side unit: the ASTAND
+ * idle plus ATTACK1/RUN. The archive ships 3.7 JSON skeletons.
+ */
+export function counterSkeleton() {
+  return JSON.stringify({
+    skeleton: { hash: "lemmyao-counter", spine: "3.7.93", x: 0, y: 0, width: 100, height: 100, images: "", audio: "" },
+    bones: [{ name: "root" }],
+    slots: [{ name: "body", bone: "root", attachment: "body" }],
+    skins: { default: { body: { body: { x: 0, y: 0, width: 100, height: 100 } } } },
+    animations: {
+      ASTAND: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 1, angle: 2 }] } } },
+      ATTACK1: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 0.6, angle: 3 }] } } },
+      RUN: { bones: { root: { rotate: [{ time: 0, angle: -1 }, { time: 0.3, angle: 1 }] } } },
+    },
+  });
+}
+
 /** The atlas matching spineSkeleton (one 4x4 page, region `body`). */
 export const SPINE_ATLAS = `data.png
  size: 4,4
  format: RGBA8888
  filter: Linear,Linear
  repeat: none
- body
+body
   rotate: false
   xy: 0, 0
   size: 4, 4

@@ -63,6 +63,8 @@ const NIKKE_PATH = /^nikke\/[A-Za-z0-9_-]+\/(?:(?:aim|cover)\/)?[A-Za-z0-9_-]+$/
 /** Arknights model paths (`arknights/<folder>`); `~` stands in for `#` on the
  * wire (the MS packet's `#` field separator), the folder is the identity. */
 const ARK_PATH = /^arknights\/[A-Za-z0-9_~.-]+$/;
+/** Counter:Side paths (`counter/<bundle>/<variant>`); bundle/variant is the identity. */
+const COUNTER_PATH = /^counter\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/;
 
 /** Only characters the `:`/`+`/`*` wire separators can't split survive encoding. */
 const cleanAnimation = (name: string) => String(name ?? "").replace(/[+:#*\s]/g, "");
@@ -120,7 +122,9 @@ export function decodePersona(emote: string | null | undefined): WirePersona | n
     ? (NIKKE_PATH.test(path) ? path.split("/").filter(Boolean).pop() ?? "" : "")
     : path.startsWith("arknights/")
       ? (ARK_PATH.test(path) ? path.slice("arknights/".length).replace(/~/g, "#") : "")
-      : enzaIdFromPath(path);
+      : path.startsWith("counter/")
+        ? (COUNTER_PATH.test(path) ? path.slice("counter/".length) : "")
+        : enzaIdFromPath(path);
   if (!enzaId) return null;
   const rawParts = rest.slice(colon + 1).split("+");
   // A trailing `*<percent>` is the zoom, not part of the last animation name.
