@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { spineRuntimeVersion, spineVersionFromBinary } from "../spine/spine-files";
+import { spinePageUrl, spineRuntimeVersion, spineVersionFromBinary } from "../spine/spine-files";
 
 /** The first bytes of a real Nikke `.skel` (spine 4.0.47). */
 const HEADER_40 = new Uint8Array([
@@ -9,6 +9,12 @@ const HEADER_40 = new Uint8Array([
 const HEADER_41 = new Uint8Array([
   0xdb, 0xbc, 0x0d, 0xeb, 0x41, 0x18, 0xbd, 0x34, 0x07, 0x34, 0x2e, 0x31, 0x2e, 0x32, 0x30,
 ]);
+
+const text = (value: string) => [...new TextEncoder().encode(value)];
+/** The first bytes of a real Arknights `.skel` (spine 3.8.99): a hash string, then the version. */
+const HEADER_38 = new Uint8Array([0x1c, ...text("xCoNvV33zGf72m9Bb0QCZb8+yS4"), 0x07, ...text("3.8.99")]);
+/** A 3.8 binary exported without a hash: a null string, then the version. */
+const HEADER_38_NO_HASH = new Uint8Array([0x00, 0x07, ...text("3.8.99")]);
 
 describe("spineRuntimeVersion", () => {
   test("3.6 and older 3.x skeletons parse with the 3.7 runtime", () => {
@@ -42,6 +48,14 @@ describe("spineVersionFromBinary", () => {
     expect(spineVersionFromBinary(HEADER_41)).toBe("4.1.20");
   });
 
+  test("reads a 3.8 version that follows the hash string", () => {
+    expect(spineVersionFromBinary(HEADER_38)).toBe("3.8.99");
+  });
+
+  test("reads a 3.8 version when the hash string is empty", () => {
+    expect(spineVersionFromBinary(HEADER_38_NO_HASH)).toBe("3.8.99");
+  });
+
   test("returns an empty string for truncated or empty data", () => {
     expect(spineVersionFromBinary(new Uint8Array())).toBe("");
     expect(spineVersionFromBinary(new Uint8Array(8))).toBe("");
@@ -49,3 +63,18 @@ describe("spineVersionFromBinary", () => {
   });
 });
 
+describe("spinePageUrl", () => {
+  test("percent-encodes `#` in atlas page names (Arknights skins/illustrations)", () => {
+    const atlas =
+      "https://x/models_illust/dyn_illust_003_kalts_boc%236/dyn_illust_char_003_kalts_boc%236.atlas";
+    expect(spinePageUrl("dyn_illust_char_003_kalts_boc#6.png", atlas, "https://base/")).toBe(
+      "https://x/models_illust/dyn_illust_003_kalts_boc%236/dyn_illust_char_003_kalts_boc%236.png",
+    );
+  });
+
+  test("plain and nested page names resolve against the atlas directory", () => {
+    const atlas = "https://x/a/data.atlas";
+    expect(spinePageUrl("data.png", atlas, "https://base/")).toBe("https://x/a/data.png");
+    expect(spinePageUrl("pages/a.png", atlas, "https://base/")).toBe("https://x/a/pages/a.png");
+  });
+});

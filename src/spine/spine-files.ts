@@ -18,14 +18,9 @@ export function spineRuntimeVersion(skeletonVersion: unknown): SpineRuntimeVersi
   return null;
 }
 
-/**
- * Reads the version string out of a binary `.skel` header. Spine's binary
- * format starts with two 32-bit hashes, then the version as a length-prefixed
- * UTF-8 string (length is an unsigned LEB128 with 0 = null, 1 = empty).
- * Returns "" when the file doesn't look like a skeleton.
- */
-export function spineVersionFromBinary(bytes: Uint8Array): string {
-  let offset = 8; // lowHash + highHash
+/** One length-prefixed string from a spine binary (0 = null, 1 = empty). */
+function readSpineString(bytes: Uint8Array, start: number): { text: string; end: number } | null {
+  let offset = start;
   let byteCount = 0;
   let shift = 0;
   while (offset < bytes.length) {
@@ -33,15 +28,59 @@ export function spineVersionFromBinary(bytes: Uint8Array): string {
     byteCount |= (byte & 0x7f) << shift;
     if ((byte & 0x80) === 0) break;
     shift += 7;
-    if (shift > 28) return "";
+    if (shift > 28) return null;
   }
-  if (byteCount <= 1) return "";
+  if (offset > bytes.length) return null;
+  // 0 is a null string and 1 an empty one; both carry no bytes.
+  if (byteCount <= 1) return { text: "", end: offset };
   const length = byteCount - 1;
-  if (offset + length > bytes.length) return "";
+  if (offset + length > bytes.length) return null;
   try {
-    return new TextDecoder().decode(bytes.subarray(offset, offset + length)).trim();
+    return {
+      text: new TextDecoder().decode(bytes.subarray(offset, offset + length)).trim(),
+      end: offset + length,
+    };
   } catch {
-    return "";
+    return null;
   }
 }
 
+/** A version-shaped spine string, e.g. "4.1.20" or "3.8.99". */
+const SPINE_VERSION = /^\d+\.\d+/;
+
+/**
+ * Resolves an atlas page name against the atlas URL. Page names are file
+ * names, so every `#` (Arknights skins/illustrations use it, e.g.
+ * `dyn_illust_char_003_kalts_boc#6.png`) must be percent-encoded before URL
+ * parsing or it would be read as a fragment and the texture 404.
+ */
+export function spinePageUrl(pageName: string, atlasUrl: string, base?: string): string {
+  const encoded = String(pageName)
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/");
+  try {
+    const root = base ?? (typeof document !== "undefined" ? document.baseURI : "http://localhost/");
+    return new URL(encoded, new URL(atlasUrl, root)).href;
+  } catch {
+    return encoded;
+  }
+}
+
+/**
+ * Reads the version string out of a binary `.skel` header. Spine 3.8 (and
+ * older) binaries lead with the skeleton hash *string*, then the version
+ * ("3.8.99"); 4.x lead with two int32 hashes, so the version is the first
+ * string after 8 bytes. The first version-shaped string from either layout
+ * wins. Returns "" when the file does not look like a skeleton.
+ */
+export function spineVersionFromBinary(bytes: Uint8Array): string {
+  const first = readSpineString(bytes, 0);
+  if (first) {
+    if (SPINE_VERSION.test(first.text)) return first.text;
+    const second = readSpineString(bytes, first.end);
+    if (second && SPINE_VERSION.test(second.text)) return second.text;
+  }
+  const afterHashes = readSpineString(bytes, 8); // lowHash + highHash
+  return afterHashes && SPINE_VERSION.test(afterHashes.text) ? afterHashes.text : "";
+}

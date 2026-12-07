@@ -14,11 +14,12 @@ import {
   type SpinePersona,
 } from "./persona";
 import { nikkeUrls } from "./nikke";
+import { resolveArkCostume } from "./arknights";
 import { resolveShinyCostume, spineDataUrls } from "./shinycolors";
 
 /** The costume to ghost-render, in the shape `SpinePreview.show` accepts. */
 export interface GhostCostume {
-  urls: { json?: string; skel?: string; atlas: string };
+  urls: { json?: string; skel?: string; atlas: string; pma?: boolean };
   /** The persona's body clip; null plays the skeleton's own idle. */
   body: string | null;
   /** The persona's face_/eye_/lip_ overlays (one per category). */
@@ -27,15 +28,24 @@ export interface GhostCostume {
   zoom: number;
 }
 
-/** Test seams: a storage and a costume resolver instead of the live ones. */
+/** Test seams: a storage and costume resolvers instead of the live ones. */
 export interface GhostDeps {
   storage?: Parameters<typeof loadPersona>[1];
   shinyCostume?: (spec: string) => Promise<{ urls: { json: string; atlas: string } }>;
+  arkCostume?: (path: string) => Promise<{ urls: { skel: string; atlas: string } }>;
 }
 
 type GhostCharacter = { name: string; model?: string } | null | undefined;
 
-function personaCostume(persona: SpinePersona): GhostCostume {
+async function personaCostume(persona: SpinePersona, deps: GhostDeps): Promise<GhostCostume> {
+  const body = persona.body || null;
+  const overlays = onePerCategory(persona.overlays);
+  const zoom = clampZoom(persona.zoom ?? ZOOM_DEFAULT);
+  // Arknights models live on the Ark-Models database; their pages are PMA.
+  if (persona.path.toLowerCase().startsWith("arknights/")) {
+    const costume = await (deps.arkCostume ?? resolveArkCostume)(persona.path);
+    return { urls: { skel: costume.urls.skel, atlas: costume.urls.atlas, pma: true }, body, overlays, zoom };
+  }
   // The path names its source: Nikke costumes stream from their own host,
   // ShinyColors folders through the /shinycolors/ proxy.
   const urls = persona.path.toLowerCase().startsWith("nikke/")
@@ -43,9 +53,9 @@ function personaCostume(persona: SpinePersona): GhostCostume {
     : spineDataUrls(persona.path);
   return {
     urls: "skel" in urls ? { skel: urls.skel, atlas: urls.atlas } : { json: urls.json, atlas: urls.atlas },
-    body: persona.body || null,
-    overlays: onePerCategory(persona.overlays),
-    zoom: clampZoom(persona.zoom ?? ZOOM_DEFAULT),
+    body,
+    overlays,
+    zoom,
   };
 }
 
@@ -64,7 +74,7 @@ export async function resolveGhostCostume(
   if (!name) return null;
 
   const persona = loadPersona(name, deps.storage);
-  if (persona) return personaCostume(persona);
+  if (persona) return personaCostume(persona, deps);
 
   const model = String(character?.model ?? "");
   const format = modelFormat(model);

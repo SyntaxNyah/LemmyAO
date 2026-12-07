@@ -60,6 +60,9 @@ const STORAGE_KEY = "live2dPersonas";
 
 /** Nikke costume paths (`nikke/<id>[/aim|cover]/<stem>`); the stem is the identity. */
 const NIKKE_PATH = /^nikke\/[A-Za-z0-9_-]+\/(?:(?:aim|cover)\/)?[A-Za-z0-9_-]+$/;
+/** Arknights model paths (`arknights/<folder>`); `~` stands in for `#` on the
+ * wire (the MS packet's `#` field separator), the folder is the identity. */
+const ARK_PATH = /^arknights\/[A-Za-z0-9_~.-]+$/;
 
 /** Only characters the `:`/`+`/`*` wire separators can't split survive encoding. */
 const cleanAnimation = (name: string) => String(name ?? "").replace(/[+:#*\s]/g, "");
@@ -108,12 +111,16 @@ export function decodePersona(emote: string | null | undefined): WirePersona | n
   const colon = rest.lastIndexOf(":");
   if (colon <= 0) return null;
   const path = rest.slice(0, colon).replace(/^\/+/, "");
-  if (!path || path.includes("..") || !/^[\w./-]+$/.test(path)) return null;
-  // Nikke costume paths carry their skeleton stem as the identity; ShinyColors
+  // `#` is not used on the wire (Arknights skin folders encode it as `~`), but
+  // `~` and a stray `#` are safe to accept when decoding.
+  if (!path || path.includes("..") || !/^[\w.#~/-]+$/.test(path)) return null;
+  // Nikke and Arknights paths carry their skeleton identity; ShinyColors
   // paths are identified by the numeric enza ID in the last segment.
   const enzaId = path.startsWith("nikke/")
     ? (NIKKE_PATH.test(path) ? path.split("/").filter(Boolean).pop() ?? "" : "")
-    : enzaIdFromPath(path);
+    : path.startsWith("arknights/")
+      ? (ARK_PATH.test(path) ? path.slice("arknights/".length).replace(/~/g, "#") : "")
+      : enzaIdFromPath(path);
   if (!enzaId) return null;
   const rawParts = rest.slice(colon + 1).split("+");
   // A trailing `*<percent>` is the zoom, not part of the last animation name.

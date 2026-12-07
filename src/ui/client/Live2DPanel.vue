@@ -24,6 +24,21 @@ import {
   type NikkeCostume,
   type NikkePose,
 } from "../../spine/nikke";
+import {
+  ARK_CATEGORIES,
+  ARK_SUBCATEGORIES,
+  arkCategoryOf,
+  arkFolderFromPath,
+  arkItems,
+  arkLabel,
+  arkSubForEntry,
+  arknightsPath,
+  fetchArkManifest,
+  resolveArkCostume,
+  type ArkCategoryId,
+  type ArkManifest,
+  type ArkSubId,
+} from "../../spine/arknights";
 import ComboBox, { type ComboItem } from "../components/ComboBox.vue";
 import { settings, setSetting } from "../../core/settings";
 import {
@@ -124,8 +139,8 @@ const currentBody = computed(() => persona.value?.body ?? "");
 /** The persona's zoom percent (100 when nothing was picked yet). */
 const zoom = computed(() => persona.value?.zoom ?? ZOOM_DEFAULT);
 
-/** Which host the costume comes from: ShinyColors or Nikke. */
-type PersonaSource = "shiny" | "nikke";
+/** Which host the costume comes from: ShinyColors, Nikke or Arknights. */
+type PersonaSource = "shiny" | "nikke" | "ark";
 const source = ref<PersonaSource>("shiny");
 const nikke = ref<NikkeCostume[]>([]);
 const nikkeQuery = ref("");
@@ -141,6 +156,34 @@ const nikkeItems = computed<ComboItem[]>(() => {
     .filter((costume) => !query || costume.name.toLowerCase().includes(query) || costume.id.toLowerCase().includes(query))
     .slice(0, 50)
     .map((costume) => ({ key: costume.id, label: costume.name, hint: costume.id }));
+});
+
+// Arknights: one manifest with operators (defaults/skins), enemies
+// (normal/elite/boss) and the animated E2 illustrations.
+const arkManifest = ref<ArkManifest | null>(null);
+const arkLoading = ref(false);
+const arkQuery = ref("");
+const arkCategory = ref<ArkCategoryId>("operator");
+const arkSub = ref<ArkSubId>("all");
+const isArk = computed(() => persona.value?.path.startsWith("arknights/") ?? false);
+const arkSubcategories = computed(() => ARK_SUBCATEGORIES[arkCategory.value]);
+const arkResults = computed(() =>
+  arkManifest.value ? arkItems(arkManifest.value, arkCategory.value, arkSub.value, arkQuery.value, 50) : [],
+);
+const arkChoices = computed<ComboItem[]>(() =>
+  arkResults.value.map((item) => ({ key: item.folder, label: item.label, hint: item.hint })),
+);
+const arkCount = computed(() => {
+  if (arkLoading.value) return "Loading Arknights models\u2026";
+  if (!arkManifest.value) return "";
+  const total = arkItems(
+    arkManifest.value,
+    arkCategory.value,
+    arkSub.value,
+    arkQuery.value,
+    Number.MAX_SAFE_INTEGER,
+  ).length;
+  return `${total} model${total === 1 ? "" : "s"}`;
 });
 
 /** The idol a character's shinycolors model points at, when it does. */
@@ -163,14 +206,27 @@ watch(
     status.value = "";
     error.value = false;
     persona.value = name ? loadPersona(name) : null;
-    // A saved Nikke costume reopens on the Nikke source (its manifest drives
-    // the picker); everything else keeps the ShinyColors idol flow.
+    // A saved Nikke or Arknights costume reopens on its own source (that
+    // source's manifest drives the picker); everything else keeps the
+    // ShinyColors idol flow.
     const savedNikke = persona.value?.path.startsWith("nikke/") ?? false;
-    source.value = savedNikke ? "nikke" : "shiny";
+    const savedArk = persona.value?.path.startsWith("arknights/") ?? false;
+    source.value = savedNikke ? "nikke" : savedArk ? "ark" : "shiny";
     // Rendering off (low-end GPU / crash fallback): keep the saved choice but
     // load and preview nothing until it is turned back on.
     if (!settings.live2d) return;
     if (savedNikke) void loadNikkeManifest();
+    if (savedArk) {
+      await loadArkManifest();
+      const folder = arkFolderFromPath(persona.value?.path ?? "");
+      const entry = folder ? arkManifest.value?.data[folder] : undefined;
+      if (entry) {
+        arkCategory.value = arkCategoryOf(entry);
+        arkSub.value = arkSubForEntry(entry);
+      }
+      if (persona.value) await showPersona(persona.value);
+      return;
+    }
     // Selecting a character lands on her costumes: resolve the idol from the
     // char.ini model, the saved persona, or the character's own name.
     let idol = name ? idolForModel(character.value?.model ?? "") : "";
@@ -259,11 +315,63 @@ async function loadNikkeManifest() {
   }
 }
 
+/** The Ark-Models manifest: operators, enemies and illustrations. */
+async function loadArkManifest() {
+  if (arkManifest.value || arkLoading.value) return;
+  arkLoading.value = true;
+  try {
+    arkManifest.value = await fetchArkManifest();
+  } catch (failure) {
+    status.value = failure instanceof Error ? failure.message : "Could not load the Arknights models.";
+    error.value = true;
+  } finally {
+    arkLoading.value = false;
+  }
+}
+
+/** Switches the Arknights category and resets its sub-filter and search. */
+function setArkCategory(category: ArkCategoryId) {
+  arkCategory.value = category;
+  arkSub.value = ARK_SUBCATEGORIES[category][0]?.id ?? "all";
+  arkQuery.value = "";
+}
+
+function setArkSub(sub: ArkSubId) {
+  arkSub.value = sub;
+  arkQuery.value = "";
+}
+
+/** Applies an Ark-Models entry as the character's persona. */
+async function selectArknights(folder: string) {
+  const name = character.value?.name;
+  const entry = arkManifest.value?.data[folder];
+  if (!name || !entry) return;
+  const next: SpinePersona = {
+    enzaId: folder,
+    path: arknightsPath(folder),
+    label: arkLabel(entry),
+    body: "idle",
+    overlays: [],
+    zoom: ZOOM_DEFAULT,
+  };
+  persona.value = next;
+  savePersona(name, next);
+  await showPersona(next);
+}
+
+function pickArk(item: ComboItem) {
+  void selectArknights(String(item.key));
+}
+
 /** Switches the costume source shown in the tab. */
 function switchSource(next: PersonaSource) {
   source.value = next;
   if (next === "nikke") {
     void loadNikkeManifest();
+    return;
+  }
+  if (next === "ark") {
+    void loadArkManifest();
     return;
   }
   const name = character.value?.name;
@@ -347,9 +455,14 @@ async function showPersona(selection: SpinePersona) {
     const { SpinePreview: Preview } = await import("../../spine/preview");
     if (!canvas.value) return;
     preview ??= new Preview();
+    const urls = selection.path.startsWith("arknights/")
+      ? { ...(await resolveArkCostume(selection.path)).urls, pma: true }
+      : selection.path.startsWith("nikke/")
+        ? nikkeUrls(selection.path)
+        : spineDataUrls(selection.path);
     const result = await preview.show(
       canvas.value,
-      selection.path.startsWith("nikke/") ? nikkeUrls(selection.path) : spineDataUrls(selection.path),
+      urls,
       clampZoom(selection.zoom ?? ZOOM_DEFAULT) / 100,
     );
     if (current !== generation) return;
@@ -522,6 +635,15 @@ onBeforeUnmount(() => {
         >
           Nikke
         </button>
+        <button
+          class="btn"
+          :class="{ 'btn-primary': source === 'ark' }"
+          type="button"
+          data-live2d-source="arknights"
+          @click="switchSource('ark')"
+        >
+          Arknights
+        </button>
       </div>
 
       <p v-if="status" :class="error ? 'danger-text' : 'muted'" role="status" data-live2d-status>{{ status }}</p>
@@ -671,6 +793,46 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <p v-if="persona && !isNikke" class="muted">Pick a costume to use her in court.</p>
+      </section>
+      <section v-if="source === 'ark'" class="group">
+        <h3>Arknights model</h3>
+        <div class="sources" role="group" aria-label="Arknights category">
+          <button
+            v-for="category in ARK_CATEGORIES"
+            :key="category.id"
+            class="btn"
+            :class="{ 'btn-primary': arkCategory === category.id }"
+            type="button"
+            :data-live2d-ark-category="category.id"
+            @click="setArkCategory(category.id)"
+          >
+            {{ category.label }}
+          </button>
+        </div>
+        <div v-if="arkSubcategories.length" class="sources" role="group" aria-label="Arknights subcategory">
+          <button
+            v-for="sub in arkSubcategories"
+            :key="sub.id"
+            class="btn"
+            :class="{ 'btn-primary': arkSub === sub.id }"
+            type="button"
+            :data-live2d-ark-sub="sub.id"
+            @click="setArkSub(sub.id)"
+          >
+            {{ sub.label }}
+          </button>
+        </div>
+        <ComboBox
+          v-model="arkQuery"
+          :items="arkChoices"
+          label="Arknights models"
+          placeholder="Search operators, enemies, illustrations..."
+          :empty-text="arkLoading ? 'Loading Arknights models...' : 'No Arknights models match.'"
+          @pick="pickArk"
+        />
+        <p class="muted" data-live2d-ark-count>{{ arkCount }}</p>
+        <p v-if="isArk" class="muted">Streams this model's own animations; pick another body clip below.</p>
+        <p v-else class="muted">Pick a model to use it in court.</p>
       </section>
     </template>
   </div>

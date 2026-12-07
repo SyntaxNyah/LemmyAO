@@ -259,3 +259,50 @@ Only the manifest and the skeleton/atlas/texture files are fetched; nothing is
 vendored in this repository, and everything goes through the shared
 `lemmyao-spine-v1` cache like the ShinyColors files.
 
+## Arknights models
+
+The Live2D tab's **Arknights** source streams from the fan database
+[Ark-Models](https://github.com/isHarryh/Ark-Models). One manifest lists all
+3,331 models and their exact files:
+
+- **Operators** - 977 building chibis: 441 defaults and 536 skins.
+- **Enemies** - 2,254 battle models, tagged normal / elite / boss.
+- **Illustrations** - 100 animated E2 illustrations (whole scenes, background
+  parts included; 400-540 bones and a ~2400px texture each, so they are the
+  heaviest models in the tab).
+
+`models_data.json` (2 MB) maps a folder key to its type, English appellation,
+Chinese name, skin group and `assetList` (`.skel`, `.atlas`, `.png`). The files
+live in `models/`, `models_enemies/` and `models_illust/` on
+`raw.githubusercontent.com` (CORS `*`), so no proxy or deployment change is
+needed. jsDelivr mirrors the same paths.
+
+Skeletons are **Spine 3.8 binary** `.skel` files, parsed by the bundled 3.8
+runtime. Their header leads with the skeleton hash *string*, then the version
+(`3.8.99`), unlike the 4.x files that start with two int32 hashes; the sniffer
+accepts both layouts. Skin/illustration folders and page names carry `#`
+(`002_amiya_epoque#4`, `dyn_illust_char_003_kalts_boc#6.png`), so every URL
+segment - including the atlas page name - is percent-encoded. The page textures
+are premultiplied without an atlas `pma:` flag, so they are loaded with
+`pma: true` to avoid alpha halos.
+
+Pick a model from the **Arknights** section of the Live2D tab:
+
+1. choose a category: **Operators**, **Enemies** or **Illustrations**;
+2. operators split into **Defaults** / **Skins**, enemies into
+   **Normal** / **Elite** / **Boss**;
+3. search by appellation, (Chinese) name or folder id, then pick a model.
+
+The persona path is `arknights/<folder>` (with `#` written as `~`, because the
+MS packet separates its fields with `#`), and the wire payload is
+`sc:arknights/<folder>:<body>*<zoom>`. Bodies come from the skeleton:
+building chibis offer `Default`, `Interact`, `Move`, `Relax`, `Sit`, `Sleep`
+(`Default` is the idle), illustrations offer `Start`/`Idle`/`Interact`/
+`Special`, and enemies their battle clips. There are no overlay clips, so the
+overlay rows stay hidden. The offset-pad ghost and the Live2D preview camera
+work exactly as they do for the other sources.
+
+Assets belong to HYPERGRYPH; the repository is a community extraction for
+study. Only the manifest and the model files are fetched - nothing is vendored
+here - and every response goes through the shared `lemmyao-spine-v1` cache.
+

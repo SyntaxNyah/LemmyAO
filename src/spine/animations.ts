@@ -176,7 +176,7 @@ export function resolveAnimation(
  * ships `wait`, Nikke ships `idle`, and otherwise the first animation.
  */
 export function resolveIdle(animations: readonly SpineAnimation[]): string | null {
-  for (const wanted of ["wait", "idle"]) {
+  for (const wanted of ["wait", "idle", "default"]) {
     const match = animations.find((animation) => animation.name.toLowerCase() === wanted);
     if (match) return match.name;
   }

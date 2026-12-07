@@ -134,6 +134,25 @@ export function nikkeSkeleton() {
   });
 }
 
+/**
+ * A minimal spine 3.8 skeleton shaped like an Arknights model: a `Default`
+ * idle plus `Interact`/`Move`. The Ark-Models `.skel` files are 3.8 binaries;
+ * the e2e serves this JSON under the `.skel` name, which the loader accepts.
+ */
+export function arkSkeleton() {
+  return JSON.stringify({
+    skeleton: { hash: "lemmyao-ark", spine: "3.8.99", x: 0, y: 0, width: 100, height: 100, images: "", audio: "" },
+    bones: [{ name: "root" }],
+    slots: [{ name: "body", bone: "root", attachment: "body" }],
+    skins: { default: { body: { body: { x: 0, y: 0, width: 100, height: 100 } } } },
+    animations: {
+      Default: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 1, angle: 2 }] } } },
+      Interact: { bones: { root: { rotate: [{ time: 0, angle: -2 }, { time: 0.5, angle: 2 }] } } },
+      Move: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 0.6, angle: 3 }] } } },
+    },
+  });
+}
+
 /** The atlas matching spineSkeleton (one 4x4 page, region `body`). */
 export const SPINE_ATLAS = `data.png
  size: 4,4

@@ -118,4 +118,34 @@ describe("resolveGhostCostume", () => {
     expect(await resolveGhostCostume(null, HOST, { storage: null })).toBeNull();
     expect(await resolveGhostCostume({ name: "" }, HOST, { storage: null })).toBeNull();
   });
+
+  test("an Arknights persona ghosts its model URLs as PMA", async () => {
+    const storage = new FakeStorage();
+    savePersona(
+      "Luka",
+      {
+        enzaId: "002_amiya",
+        path: "arknights/002_amiya",
+        label: "Amiya",
+        body: "Default",
+        overlays: [],
+        zoom: 100,
+      },
+      storage,
+    );
+    const arkCostume = async (path: string) => ({
+      urls: { skel: `https://ark/${path}.skel`, atlas: `https://ark/${path}.atlas` },
+    });
+    const ghost = await resolveGhostCostume({ name: "Luka", model: "" }, HOST, { storage, arkCostume });
+    expect(ghost).toEqual({
+      urls: {
+        skel: "https://ark/arknights/002_amiya.skel",
+        atlas: "https://ark/arknights/002_amiya.atlas",
+        pma: true,
+      },
+      body: "Default",
+      overlays: [],
+      zoom: 100,
+    });
+  });
 });

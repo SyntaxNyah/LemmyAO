@@ -19,6 +19,7 @@ import {
 } from "../../spine/animations";
 import { resolveShinyCostume } from "../../spine/shinycolors";
 import { resolveNikkeCostume } from "../../spine/nikke";
+import { resolveArkCostume } from "../../spine/arknights";
 import { ZOOM_DEFAULT, type WirePersona } from "../../spine/persona";
 import { chatboxFloor, panSpineTransform } from "../../spine/zoom";
 import type { SpineInfo } from "./types";
@@ -217,8 +218,11 @@ export class SpineController {
   ): Promise<SpineInfo | null> {
     this.host = host;
     // The persona's path names its source: ShinyColors folders stream through
-    // the proxy, Nikke costume paths stream from their own host.
-    const modelFile = persona.path.startsWith("nikke/") ? persona.path : `shinycolors:${persona.path}`;
+    // the proxy, Nikke and Arknights costume paths stream from their own hosts.
+    const modelFile =
+      persona.path.startsWith("nikke/") || persona.path.startsWith("arknights/")
+        ? persona.path
+        : `shinycolors:${persona.path}`;
     const asset = await this.loadModel(charName, modelFile);
     if (!asset) return null;
     const body =
@@ -443,6 +447,12 @@ export class SpineController {
           // host serves CORS-open, so they stream straight from it.
           const costume = resolveNikkeCostume(modelFile);
           asset = await loadSpine({ skelUrl: costume.urls.skel, atlasUrl: costume.urls.atlas });
+        } else if (modelFile.toLowerCase().startsWith("arknights/")) {
+          // Arknights models are Spine 3.8 binaries from the Ark-Models
+          // database; their page images are premultiplied without an atlas
+          // `pma:` flag, so the loader is told to blend them as PMA.
+          const costume = await resolveArkCostume(modelFile);
+          asset = await loadSpine({ skelUrl: costume.urls.skel, atlasUrl: costume.urls.atlas, pma: true });
         } else {
           const folder = this.characterFolder(charName);
           const jsonUrl = `${folder}${encodeURI(modelFile)}`;

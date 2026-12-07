@@ -66,7 +66,7 @@ export class SpinePreview {
    */
   async show(
     canvas: HTMLCanvasElement,
-    urls: { json?: string; skel?: string; atlas: string },
+    urls: { json?: string; skel?: string; atlas: string; pma?: boolean },
     zoom = 1,
     mix?: PreviewMix,
   ): Promise<PreviewResult> {
@@ -87,8 +87,8 @@ export class SpinePreview {
 
     try {
       const asset = urls.skel
-        ? await loadSpine({ skelUrl: urls.skel, atlasUrl: urls.atlas })
-        : await loadSpine({ jsonUrl: urls.json ?? "", atlasUrl: urls.atlas });
+        ? await loadSpine({ skelUrl: urls.skel, atlasUrl: urls.atlas, pma: urls.pma })
+        : await loadSpine({ jsonUrl: urls.json ?? "", atlasUrl: urls.atlas, pma: urls.pma });
       if (generation !== this.generation) {
         asset.destroy();
         throw new Error("Superseded by a newer costume.");

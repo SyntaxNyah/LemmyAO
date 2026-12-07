@@ -10,6 +10,7 @@
  */
 
 import { Application, BaseTexture } from "pixi.js";
+import { ALPHA_MODES } from "@pixi/constants";
 import { Spine, TextureAtlas } from "pixi-spine";
 import * as spine37 from "@pixi-spine/runtime-3.7";
 import * as spine38 from "@pixi-spine/runtime-3.8";
@@ -18,7 +19,7 @@ import * as spine41 from "@pixi-spine/runtime-4.1";
 
 import { cachedFetch, type SpineFetchOptions } from "./caching";
 import { readAnimations, readLoopStarts, type SpineAnimation } from "./animations";
-import { spineRuntimeVersion, spineVersionFromBinary, type SpineRuntimeVersion } from "./spine-files";
+import { spineRuntimeVersion, spineVersionFromBinary, spinePageUrl, type SpineRuntimeVersion } from "./spine-files";
 import { zoomAboutPivot } from "./zoom";
 
 // The runtime packages share one API surface but not one type identity.
@@ -87,13 +88,18 @@ export function createSpineScene(canvas: HTMLCanvasElement): SpineScene {
 export interface LoadSpineOptions {
   /** JSON skeleton URL (`.json`); give this or `skelUrl`. */
   jsonUrl?: string;
-  /** Binary skeleton URL (`.skel`, spine 4.0/4.1); give this or `jsonUrl`. */
+  /** Binary skeleton URL (`.skel`, spine 3.8/4.0/4.1); give this or `jsonUrl`. */
   skelUrl?: string;
   atlasUrl: string;
   /** Response fetcher; defaults to the shared cache-first one. */
   fetch?: Fetcher;
   /** Cache storage override (tests pass null to stay off the Cache API). */
   cacheStorage?: SpineFetchOptions["cacheStorage"];
+  /**
+   * The page images are premultiplied without an atlas `pma:` flag (the
+   * Arknights models are exported that way). Tells PIXI to blend them as PMA.
+   */
+  pma?: boolean;
 }
 
 /** A binary skeleton that is really JSON (some hosts rename the file). */
@@ -132,16 +138,7 @@ export interface LoadedSpine {
   destroy(): void;
 }
 
-/** Resolves a page image name against the atlas URL (which may be relative). */
-function pageUrl(pageName: string, atlasUrl: string): string {
-  try {
-    return new URL(pageName, new URL(atlasUrl, document.baseURI)).href;
-  } catch {
-    return pageName;
-  }
-}
-
-async function loadBaseTexture(blob: Blob): Promise<BaseTexture> {
+async function loadBaseTexture(blob: Blob, pma = false): Promise<BaseTexture> {
   const url = URL.createObjectURL(blob);
   try {
     const image = new Image();
@@ -154,7 +151,10 @@ async function loadBaseTexture(blob: Blob): Promise<BaseTexture> {
         image.onerror = () => reject(new Error("The spine page image failed to decode."));
       });
     }
-    return BaseTexture.from(image);
+    const texture = BaseTexture.from(image);
+    // Premultiplied pages without an atlas flag would blend with halos.
+    if (pma) texture.alphaMode = ALPHA_MODES.PMA;
+    return texture;
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -164,18 +164,18 @@ async function loadBaseTexture(blob: Blob): Promise<BaseTexture> {
  * Loads an atlas and its page textures. Every page comes through the fetcher
  * (the Cache API in the viewer), so a cached costume never touches the host.
  */
-async function loadAtlas(atlasText: string, atlasUrl: string, fetcher: Fetcher): Promise<TextureAtlas> {
+async function loadAtlas(atlasText: string, atlasUrl: string, fetcher: Fetcher, pma = false): Promise<TextureAtlas> {
   return new Promise((resolve, reject) => {
     new TextureAtlas(
       atlasText,
       (pageName: string, callback: (texture: BaseTexture | null) => void) => {
-        const url = pageUrl(pageName, atlasUrl);
+        const url = spinePageUrl(pageName, atlasUrl);
         fetcher(url)
           .then((response) => {
             if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
             return response.blob();
           })
-          .then(loadBaseTexture)
+          .then((blob) => loadBaseTexture(blob, pma))
           .then((texture) => callback(texture))
           .catch((error) => {
             console.warn(`spine: could not load ${url}`, error);
@@ -212,7 +212,7 @@ export async function loadSpine(options: LoadSpineOptions): Promise<LoadedSpine>
   if (!atlasResponse.ok) {
     throw new Error(`Could not load ${options.atlasUrl} (HTTP ${atlasResponse.status}).`);
   }
-  const atlas = await loadAtlas(await atlasResponse.text(), options.atlasUrl, fetcher);
+  const atlas = await loadAtlas(await atlasResponse.text(), options.atlasUrl, fetcher, options.pma === true);
 
   let version: string;
   let skeletonData: unknown;
