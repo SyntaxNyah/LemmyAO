@@ -13,7 +13,13 @@ import {
 } from "./runtime";
 import { defaultCheckedAnimations, findAnimation, resolveIdle, type SpineAnimation } from "./animations";
 import { onePerCategory } from "./persona";
-import { panSpineTransform } from "./zoom";
+import {
+  cameraTransform,
+  clampCameraZoom,
+  panSpineTransform,
+  zoomAboutPivot,
+  type SpineCamera,
+} from "./zoom";
 
 export interface PreviewResult {
   animations: SpineAnimation[];
@@ -46,6 +52,10 @@ export class SpinePreview {
   private pivotY: number | undefined;
   /** Render pan in percent of the canvas (the Position pad), like the court. */
   private offset = { x: 0, y: 0 };
+  /** Inspection camera (preview only): drag pans, wheel zooms; never sent. */
+  private camera: SpineCamera = { scale: 1, x: 0, y: 0 };
+  /** The fitted + panned transform, before the camera is composed onto it. */
+  private baseFit: { scale: number; x: number; y: number } | null = null;
   /** Guards against an old costume finishing after a newer one was picked. */
   private generation = 0;
 
@@ -62,6 +72,7 @@ export class SpinePreview {
   ): Promise<PreviewResult> {
     const generation = ++this.generation;
     this.dropAsset();
+    this.resetCamera();
     this.zoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
     this.pivotY = mix?.pivotY;
     this.setOffset(mix?.offset);
@@ -141,7 +152,7 @@ export class SpinePreview {
     this.refit();
   }
 
-  /** Fits the loaded skeleton onto the canvas with the current zoom/pivot/pan. */
+  /** Fits the skeleton, applies the offset pan, then the inspection camera. */
   private refit(): void {
     if (!this.scene || !this.asset) return;
     const canvas = this.scene.canvas;
@@ -153,8 +164,52 @@ export class SpinePreview {
       x: this.asset.spine.position.x,
       y: this.asset.spine.position.y,
     };
-    const panned = panSpineTransform(fit, width, height, this.offset);
-    this.asset.spine.position.set(panned.x, panned.y);
+    this.baseFit = panSpineTransform(fit, width, height, this.offset);
+    const viewed = cameraTransform(this.baseFit, this.camera);
+    this.asset.spine.scale.set(viewed.scale);
+    this.asset.spine.position.set(viewed.x, viewed.y);
+    canvas.dataset.viewZoom = String(this.camera.scale);
+    canvas.dataset.viewX = String(this.camera.x);
+    canvas.dataset.viewY = String(this.camera.y);
+  }
+
+  /** Pans the inspection camera by pixels (preview only; never sent). */
+  panCamera(dx: number, dy: number): void {
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy)) return;
+    this.camera = { scale: this.camera.scale, x: this.camera.x + dx, y: this.camera.y + dy };
+    this.refit();
+  }
+
+  /**
+   * Zooms the inspection camera by `factor`, keeping the canvas point
+   * (anchorX, anchorY) fixed (the canvas center when omitted).
+   */
+  zoomCamera(factor: number, anchorX?: number, anchorY?: number): void {
+    if (!Number.isFinite(factor) || factor <= 0) return;
+    const next = clampCameraZoom(this.camera.scale * factor);
+    const applied = next / this.camera.scale;
+    if (applied === 1) return;
+    const canvas = this.scene?.canvas;
+    if (!canvas || !this.baseFit) {
+      this.camera = { scale: next, x: this.camera.x, y: this.camera.y };
+      return;
+    }
+    const width = Math.max(1, canvas.clientWidth || canvas.width);
+    const height = Math.max(1, canvas.clientHeight || canvas.height);
+    const zoomed = zoomAboutPivot(
+      cameraTransform(this.baseFit, this.camera),
+      anchorX ?? width / 2,
+      anchorY ?? height / 2,
+      applied,
+    );
+    this.camera = { scale: next, x: zoomed.x - this.baseFit.x, y: zoomed.y - this.baseFit.y };
+    this.refit();
+  }
+
+  /** Recenters the inspection camera (new costume, double-click, reset button). */
+  resetCamera(): void {
+    this.camera = { scale: 1, x: 0, y: 0 };
+    this.refit();
   }
 
   /**
@@ -184,6 +239,7 @@ export class SpinePreview {
     this.generation++;
     this.pivotY = undefined;
     this.offset = { x: 0, y: 0 };
+    this.camera = { scale: 1, x: 0, y: 0 };
     this.dropAsset();
   }
 
@@ -192,6 +248,7 @@ export class SpinePreview {
     this.generation++;
     this.pivotY = undefined;
     this.offset = { x: 0, y: 0 };
+    this.camera = { scale: 1, x: 0, y: 0 };
     this.dropAsset();
     this.scene?.destroy();
     this.scene = null;
@@ -204,6 +261,7 @@ export class SpinePreview {
       this.asset.destroy();
       this.asset = null;
     }
+    this.baseFit = null;
     this.checked.clear();
   }
 }

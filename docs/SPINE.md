@@ -112,7 +112,10 @@ pointing at the **Live2D tab** (next to Chatlog). The flow there:
    groups; they merge cleanly with the body,
 4. the preview follows your picks — including the **Zoom** slider/number
    (50–999%, default 100%); `wait` stays the idle state. Picking another
-   costume resets the zoom to 100%.
+   costume resets the zoom to 100%. The preview has an inspection camera for
+   faces and gestures: **drag** to pan, **scroll** to zoom about the cursor
+   (25–800%), double-click or **Reset view** to recenter. The camera is local
+   to the preview — the zoom that gets sent is still the slider's.
 
 Body clips that carry the ShinyColors `loop_start` event follow the sender's
 **Preanim** checkbox in the IC options: ticked, the intro plays and the clip

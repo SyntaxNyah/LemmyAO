@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { chatboxFloor, panSpineTransform, zoomAboutPivot, zoomSpineTransform } from "../spine/zoom";
+import {
+  CAMERA_ZOOM_MAX,
+  CAMERA_ZOOM_MIN,
+  cameraTransform,
+  chatboxFloor,
+  clampCameraZoom,
+  panSpineTransform,
+  zoomAboutPivot,
+  zoomSpineTransform,
+} from "../spine/zoom";
 
 const BOUNDS = { x: -10, y: 20, width: 200, height: 400 };
 const FIT = { scale: 0.5, x: 100, y: 50 };
@@ -57,6 +66,24 @@ describe("panSpineTransform", () => {
 
   test("garbage offsets do not move the fit", () => {
     expect(panSpineTransform(FIT, 800, 600, { x: Number.NaN, y: undefined })).toEqual(FIT);
+  });
+});
+
+describe("cameraTransform / clampCameraZoom", () => {
+  test("the inspection camera composes zoom and pan onto the fitted transform", () => {
+    expect(cameraTransform(FIT, { scale: 2, x: 10, y: -20 })).toEqual({
+      scale: FIT.scale * 2,
+      x: FIT.x + 10,
+      y: FIT.y - 20,
+    });
+  });
+
+  test("camera zoom is clamped into the inspection range", () => {
+    expect(clampCameraZoom(0.01)).toBe(CAMERA_ZOOM_MIN);
+    expect(clampCameraZoom(100)).toBe(CAMERA_ZOOM_MAX);
+    expect(clampCameraZoom(Number.NaN)).toBe(1);
+    expect(clampCameraZoom(0)).toBe(1);
+    expect(clampCameraZoom(1.5)).toBe(1.5);
   });
 });
 

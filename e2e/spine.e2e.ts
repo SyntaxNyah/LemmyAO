@@ -490,6 +490,71 @@ describe("spine costumes", () => {
     await page.waitForFunction(() => !document.querySelector(".ghost-layer"));
   }, 90000);
 
+  test("the Live2D preview camera pans and zooms without changing the sent zoom", async () => {
+    const page = await openClient(browser, server, { stubs: costumeStubs() });
+    watchPage(page);
+    await joinAs(page, "Phoenix");
+    await page.$eval('[data-tab="live2d"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
+    await page.click('[data-tab="live2d"]');
+    await page.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length >= 1);
+    await page.click('[data-live2d-costume="stand"]');
+    await page.waitForSelector('[data-live2d-body="talk"]', { timeout: 45000 });
+    await page.$eval("[data-live2d-zoom]", (el) => {
+      const input = el as HTMLInputElement;
+      input.value = "165";
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    await page.$eval("[data-live2d-preview]", (el) => el.scrollIntoView({ block: "center" }));
+    const rect = await page.$eval("[data-live2d-preview]", (el) => {
+      const box = el.getBoundingClientRect();
+      return { left: box.left, top: box.top, width: box.width, height: box.height };
+    });
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const view = () =>
+      page.$eval("[data-live2d-preview]", (el) => {
+        const canvas = el as HTMLCanvasElement;
+        return {
+          zoom: Number(canvas.dataset.viewZoom ?? ""),
+          x: Number(canvas.dataset.viewX ?? ""),
+          y: Number(canvas.dataset.viewY ?? ""),
+        };
+      });
+
+    // The camera starts at rest.
+    expect(await view()).toEqual({ zoom: 1, x: 0, y: 0 });
+
+    // Scrolling over the canvas zooms the inspection camera in.
+    await page.mouse.move(cx, cy);
+    await page.mouse.wheel({ deltaY: -240 });
+    await page.waitForFunction(
+      () => Number((document.querySelector("[data-live2d-preview]") as HTMLElement).dataset.viewZoom) > 1.2,
+    );
+
+    // Dragging pans it - upward, the way you bring a zoomed face back in view.
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx, cy - 60, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForFunction(
+      () => Number((document.querySelector("[data-live2d-preview]") as HTMLElement).dataset.viewY) < -30,
+    );
+    const panned = await view();
+    expect(panned.y).toBeLessThan(-30);
+    expect(panned.zoom).toBeGreaterThan(1.2);
+
+    // The camera is local: the zoom that gets sent is still the slider's.
+    expect(await page.$eval("[data-live2d-zoom]", (el) => (el as HTMLInputElement).value)).toBe("165");
+
+    // Reset view recenters the camera.
+    await page.click("[data-live2d-view-reset]");
+    await page.waitForFunction(
+      () => (document.querySelector("[data-live2d-preview]") as HTMLElement).dataset.viewZoom === "1",
+    );
+    expect(await view()).toEqual({ zoom: 1, x: 0, y: 0 });
+  }, 90000);
+
   test("Live2D can be switched off, and a lost GPU context switches it off by itself", async () => {
     const page = await openClient(browser, server, { stubs: costumeStubs() });
     watchPage(page);

@@ -83,6 +83,28 @@ export function panSpineTransform<T extends { x: number; y: number }>(
   return { ...fit, x: fit.x + (x / 100) * width, y: fit.y + (y / 100) * height };
 }
 
+/** Preview inspection camera limits (the sent persona zoom is separate). */
+export const CAMERA_ZOOM_MIN = 0.25;
+export const CAMERA_ZOOM_MAX = 8;
+
+/** A preview inspection camera: zoom about its anchor plus a pixel pan. */
+export interface SpineCamera {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+/** Clamps a camera zoom factor into the inspection range (1 when unusable). */
+export function clampCameraZoom(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  return Math.min(CAMERA_ZOOM_MAX, Math.max(CAMERA_ZOOM_MIN, value));
+}
+
+/** Composes a fitted transform with the inspection camera (zoom, then pan). */
+export function cameraTransform(fit: SpineTransform, camera: SpineCamera): SpineTransform {
+  return { scale: fit.scale * camera.scale, x: fit.x + camera.x, y: fit.y + camera.y };
+}
+
 /**
  * Applies a zoom factor to a fitted transform, keeping the pose's horizontal
  * center and its feet line fixed: zooming in grows the rig upward (hair and

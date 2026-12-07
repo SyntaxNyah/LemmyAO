@@ -66,6 +66,51 @@ let previewObserver: ResizeObserver | undefined;
 /** Guards against an old costume finishing after a newer choice. */
 let generation = 0;
 
+// Inspection camera for the preview canvas: drag pans, wheel zooms about the
+// cursor, double-click (or the button) recenters. It is local to this canvas;
+// the persona's sent zoom stays on the slider.
+let cameraPanId: number | null = null;
+let cameraPanX = 0;
+let cameraPanY = 0;
+
+/** Canvas-space coordinates of a pointer/wheel event. */
+function previewPoint(event: MouseEvent): { x: number; y: number } {
+  const element = canvas.value;
+  if (!element) return { x: 0, y: 0 };
+  const rect = element.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+function startCameraPan(event: PointerEvent) {
+  if (event.button !== 0 || !canvas.value) return;
+  canvas.value.setPointerCapture(event.pointerId);
+  cameraPanId = event.pointerId;
+  cameraPanX = event.clientX;
+  cameraPanY = event.clientY;
+}
+
+function moveCameraPan(event: PointerEvent) {
+  if (cameraPanId !== event.pointerId) return;
+  preview?.panCamera(event.clientX - cameraPanX, event.clientY - cameraPanY);
+  cameraPanX = event.clientX;
+  cameraPanY = event.clientY;
+}
+
+function endCameraPan(event: PointerEvent) {
+  if (cameraPanId === event.pointerId) cameraPanId = null;
+}
+
+/** Wheel over the preview zooms the camera where the cursor points. */
+function zoomPreviewCamera(event: WheelEvent) {
+  const point = previewPoint(event);
+  preview?.zoomCamera(Math.exp(-event.deltaY * 0.0015), point.x, point.y);
+}
+
+function resetCameraView() {
+  cameraPanId = null;
+  preview?.resetCamera();
+}
+
 const bodyAnimations = computed(() => animations.value.filter((a) => !overlayCategory(a.name)));
 const overlayGroups = computed(() =>
   OVERLAY_CATEGORIES.map((category) => ({
@@ -480,7 +525,22 @@ onBeforeUnmount(() => {
       </div>
 
       <p v-if="status" :class="error ? 'danger-text' : 'muted'" role="status" data-live2d-status>{{ status }}</p>
-      <canvas ref="canvas" class="preview" aria-label="Live2D preview"></canvas>
+      <canvas
+        ref="canvas"
+        class="preview"
+        aria-label="Live2D preview (drag to pan, scroll to zoom)"
+        data-live2d-preview
+        @pointerdown="startCameraPan"
+        @pointermove="moveCameraPan"
+        @pointerup="endCameraPan"
+        @pointercancel="endCameraPan"
+        @wheel.prevent="zoomPreviewCamera"
+        @dblclick="resetCameraView"
+      ></canvas>
+      <p class="camera-hint muted">
+        Drag to pan, scroll to zoom. The camera is preview-only — the sent zoom is the slider below.
+        <button class="btn" type="button" data-live2d-view-reset @click="resetCameraView">Reset view</button>
+      </p>
       <section v-if="persona" class="group">
         <h3>
           Zoom <span class="muted">({{ zoom }}%)</span>
@@ -715,6 +775,22 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: radial-gradient(circle at 50% 35%, #1b2030, #0d1016 70%);
+  cursor: grab;
+  touch-action: none;
+}
+
+.preview:active {
+  cursor: grabbing;
+}
+
+.camera-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
 }
 
 .group {
