@@ -66,6 +66,24 @@ export function chatboxFloor(
 }
 
 /**
+ * Pans a fitted transform by a Position-pad offset (percent of the stage).
+ * Spine canvases always cover the whole stage and the offset is applied as a
+ * render translation: moving the canvas itself would slide its drawing edge
+ * into the rig and slice it (the hard horizontal cut the courtroom canvas was
+ * fixed against).
+ */
+export function panSpineTransform<T extends { x: number; y: number }>(
+  fit: T,
+  width: number,
+  height: number,
+  offset: { x?: number; y?: number } | null | undefined,
+): T {
+  const x = Number(offset?.x ?? 0) || 0;
+  const y = Number(offset?.y ?? 0) || 0;
+  return { ...fit, x: fit.x + (x / 100) * width, y: fit.y + (y / 100) * height };
+}
+
+/**
  * Applies a zoom factor to a fitted transform, keeping the pose's horizontal
  * center and its feet line fixed: zooming in grows the rig upward (hair and
  * ears may crop at the top of the slot) and never lifts it off the floor or

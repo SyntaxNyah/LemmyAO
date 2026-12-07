@@ -20,7 +20,7 @@ import {
 import { resolveShinyCostume } from "../../spine/shinycolors";
 import { resolveNikkeCostume } from "../../spine/nikke";
 import { ZOOM_DEFAULT, type WirePersona } from "../../spine/persona";
-import { chatboxFloor } from "../../spine/zoom";
+import { chatboxFloor, panSpineTransform } from "../../spine/zoom";
 import type { SpineInfo } from "./types";
 
 /** Talking layers on a high track so a persona's animation mix can't collide. */
@@ -145,10 +145,8 @@ export class SpineController {
     // The Position pad pans the character like a sprite. The slot itself
     // never moves for spine messages, so this is a render translation.
     if (this.fitBase) {
-      this.active.spine.position.set(
-        this.fitBase.x + (this.offset.x / 100) * width,
-        this.fitBase.y + (this.offset.y / 100) * height,
-      );
+      const panned = panSpineTransform(this.fitBase, width, height, this.offset);
+      this.active.spine.position.set(panned.x, panned.y);
     }
     this.appliedOffset = { ...this.offset };
   }

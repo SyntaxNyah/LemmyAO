@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chatboxFloor, zoomAboutPivot, zoomSpineTransform } from "../spine/zoom";
+import { chatboxFloor, panSpineTransform, zoomAboutPivot, zoomSpineTransform } from "../spine/zoom";
 
 const BOUNDS = { x: -10, y: 20, width: 200, height: 400 };
 const FIT = { scale: 0.5, x: 100, y: 50 };
@@ -37,6 +37,26 @@ describe("zoomAboutPivot", () => {
   test("unusable zooms leave the fit untouched", () => {
     expect(zoomAboutPivot(FIT, 120, 200, 0)).toEqual(FIT);
     expect(zoomAboutPivot(FIT, 120, 200, Number.NaN)).toEqual(FIT);
+  });
+});
+
+describe("panSpineTransform", () => {
+  test("a zero or missing offset is an exact no-op", () => {
+    expect(panSpineTransform(FIT, 800, 600, { x: 0, y: 0 })).toEqual(FIT);
+    expect(panSpineTransform(FIT, 800, 600, null)).toEqual(FIT);
+    expect(panSpineTransform(FIT, 800, 600, undefined)).toEqual(FIT);
+  });
+
+  test("offsets are percentages of the stage, like the Position pad", () => {
+    expect(panSpineTransform(FIT, 800, 600, { x: 50, y: -25 })).toEqual({
+      scale: FIT.scale,
+      x: FIT.x + 400,
+      y: FIT.y - 150,
+    });
+  });
+
+  test("garbage offsets do not move the fit", () => {
+    expect(panSpineTransform(FIT, 800, 600, { x: Number.NaN, y: undefined })).toEqual(FIT);
   });
 });
 

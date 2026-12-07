@@ -79,8 +79,12 @@ async function loadCostume() {
       overlays: resolved.overlays,
       // The layer is the untranslated stage box, like the courtroom slot.
       pivotY: chatboxFloor(layer.value ?? element),
+      // The offset pans the rig inside the full-stage canvas (never the canvas).
+      offset: { x: draft.pair.offset.x, y: draft.pair.offset.y },
     });
     if (token !== generation) return;
+    // The pad may have moved while the skeleton was loading.
+    preview.setOffset({ x: draft.pair.offset.x, y: draft.pair.offset.y });
     spineReady.value = true;
   } catch {
     if (token !== generation) return;
@@ -117,12 +121,24 @@ onBeforeUnmount(() => {
   preview = null;
 });
 
-// Same placement the viewport gives the speaking character.
-const style = computed(() => ({
-  left: `${draft.pair.offset.x}%`,
-  top: `${draft.pair.offset.y}%`,
-  transform: draft.flip ? `scale(-1, 1)` : undefined,
-}));
+// The pad moves the ghost as the message will: sprites move their whole box;
+// a spine rig pans inside a stationary full-stage canvas (a moving canvas
+// would slice the rig at its edge — the old lobotomy cut).
+const style = computed(() =>
+  useSpine.value
+    ? { transform: draft.flip ? `scale(-1, 1)` : undefined }
+    : {
+      left: `${draft.pair.offset.x}%`,
+      top: `${draft.pair.offset.y}%`,
+      transform: draft.flip ? `scale(-1, 1)` : undefined,
+    },
+);
+
+// Dragging the pad re-pans the loaded rig live (no reload, no re-fit).
+watch(
+  () => [draft.pair.offset.x, draft.pair.offset.y] as const,
+  ([x, y]) => preview?.setOffset({ x, y }),
+);
 </script>
 
 <template>
@@ -164,8 +180,7 @@ const style = computed(() => ({
   filter: drop-shadow(0 0 2px var(--accent));
 }
 
-.ghost img,
-.ghost-canvas {
+.ghost img {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -173,8 +188,12 @@ const style = computed(() => ({
   transform: translate(-50%, -50%);
 }
 
+/* Fills the stage exactly, so its edge can't slice an offset/zoomed rig. */
 .ghost-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
+  height: 100%;
 }
 
 .readout {

@@ -149,8 +149,11 @@ character at the draft offset. For spine characters that ghost is the actual
 rig — the persona costume (or the char.ini model) is loaded into a throwaway
 canvas and framed exactly like the courtroom: same fit, same chatbox-top zoom
 pivot, same offset pan and flip — so the zoom can be judged before sending a
-message. Characters without a costume keep the 2D idle ghost. The ghost loads
-nothing while Live2D rendering is disabled.
+message. Like the courtroom canvas, the ghost canvas always covers the whole
+stage and the offset is a render pan inside it; moving the canvas itself would
+slide its drawing edge into the rig and cut it (the old "lobotomy" slice).
+Characters without a costume keep the 2D idle ghost. The ghost loads nothing
+while Live2D rendering is disabled.
 
 ### Disabling Live2D
 

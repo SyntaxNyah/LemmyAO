@@ -13,6 +13,7 @@ import {
 } from "./runtime";
 import { defaultCheckedAnimations, findAnimation, resolveIdle, type SpineAnimation } from "./animations";
 import { onePerCategory } from "./persona";
+import { panSpineTransform } from "./zoom";
 
 export interface PreviewResult {
   animations: SpineAnimation[];
@@ -31,6 +32,8 @@ export interface PreviewMix {
    * viewer's feet-line pivot.
    */
   pivotY?: number;
+  /** Position-pad offset (percent of the stage), panned inside the canvas. */
+  offset?: { x?: number; y?: number };
 }
 
 export class SpinePreview {
@@ -41,6 +44,8 @@ export class SpinePreview {
   private zoom = 1;
   /** Vertical zoom pivot (canvas px); undefined pivots on the feet line. */
   private pivotY: number | undefined;
+  /** Render pan in percent of the canvas (the Position pad), like the court. */
+  private offset = { x: 0, y: 0 };
   /** Guards against an old costume finishing after a newer one was picked. */
   private generation = 0;
 
@@ -59,6 +64,7 @@ export class SpinePreview {
     this.dropAsset();
     this.zoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
     this.pivotY = mix?.pivotY;
+    this.setOffset(mix?.offset);
     // Reuse the PIXI app when the same canvas keeps serving the viewer; a new
     // costume is just a new skeleton on it.
     let scene = this.scene;
@@ -119,25 +125,36 @@ export class SpinePreview {
     this.refit();
   }
 
+  /**
+   * Pans the fitted skeleton by a Position-pad offset (percent of the canvas).
+   * The canvas itself never moves for a spine render — sliding its drawing
+   * edge into the rig slices it — so the offset is a render translation.
+   */
+  setOffset(offset: { x?: number; y?: number } | null | undefined): void {
+    this.offset = { x: Number(offset?.x ?? 0) || 0, y: Number(offset?.y ?? 0) || 0 };
+    this.refit();
+  }
+
   resize(width: number, height: number): void {
     if (!this.scene) return;
     this.scene.resize(width, height);
     this.refit();
   }
 
-  /** Fits the loaded skeleton onto the canvas with the current zoom/pivot. */
+  /** Fits the loaded skeleton onto the canvas with the current zoom/pivot/pan. */
   private refit(): void {
     if (!this.scene || !this.asset) return;
     const canvas = this.scene.canvas;
-    fitSpine(
-      this.asset.spine,
-      Math.max(1, canvas.clientWidth || canvas.width),
-      Math.max(1, canvas.clientHeight || canvas.height),
-      0.92,
-      this.zoom,
-      this.pivotY,
-      this.asset.fitBounds,
-    );
+    const width = Math.max(1, canvas.clientWidth || canvas.width);
+    const height = Math.max(1, canvas.clientHeight || canvas.height);
+    fitSpine(this.asset.spine, width, height, 0.92, this.zoom, this.pivotY, this.asset.fitBounds);
+    const fit = {
+      scale: this.asset.spine.scale.x,
+      x: this.asset.spine.position.x,
+      y: this.asset.spine.position.y,
+    };
+    const panned = panSpineTransform(fit, width, height, this.offset);
+    this.asset.spine.position.set(panned.x, panned.y);
   }
 
   /**
@@ -166,6 +183,7 @@ export class SpinePreview {
   clear(): void {
     this.generation++;
     this.pivotY = undefined;
+    this.offset = { x: 0, y: 0 };
     this.dropAsset();
   }
 
@@ -173,6 +191,7 @@ export class SpinePreview {
   destroy(): void {
     this.generation++;
     this.pivotY = undefined;
+    this.offset = { x: 0, y: 0 };
     this.dropAsset();
     this.scene?.destroy();
     this.scene = null;

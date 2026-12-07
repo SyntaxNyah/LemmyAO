@@ -432,19 +432,54 @@ describe("spine costumes", () => {
     });
 
     // Holding the Position pad shows the ghost; for a persona it must be the
-    // actual spine costume, framed at the persona's zoom.
-    await page.$eval('[aria-label="Sprite offset"]', (el) => el.scrollIntoView({ block: "center" }));
-    const box = await page.$eval('[aria-label="Sprite offset"]', (el) => {
-      const rect = el.getBoundingClientRect();
-      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    // actual spine costume, framed at the persona's zoom. Vertical offsets are
+    // locked by default, so unlock Y before dragging.
+    await page.evaluate(() => {
+      const field = [...document.querySelectorAll("label.check")].find((l) => l.textContent?.trim() === "Lock Y");
+      const input = field!.querySelector("input")!;
+      if (input.checked) input.click();
     });
-    await page.mouse.move(box.x, box.y);
+    await page.$eval('[aria-label="Sprite offset"]', (el) => el.scrollIntoView({ block: "center" }));
+    const pad = await page.$eval('[aria-label="Sprite offset"]', (el) => {
+      const rect = el.getBoundingClientRect();
+      return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    });
+    await page.mouse.move(pad.left + pad.width / 2, pad.top + pad.height / 2);
     await page.mouse.down();
     await page.waitForSelector('[data-offset-ghost="spine"]', { timeout: 45000 });
     await page.waitForFunction(
       () => document.querySelector('[data-offset-ghost="spine"] canvas')?.getAttribute("data-ghost-ready") === "true",
       { timeout: 45000 },
     );
+    // Slide to a real offset (down-left). The rig must pan inside the canvas,
+    // never slide its drawing edge into the character (the old lobotomy cut).
+    await page.mouse.move(pad.left + pad.width * 0.25, pad.top + pad.height * 0.7, { steps: 8 });
+    await page.waitForFunction(() => {
+      const text = document.querySelector(".ghost-layer .readout")?.textContent ?? "";
+      const match = /(-?\d+)%, (-?\d+)%/.exec(text);
+      return !!match && Number(match[1]) < -20 && Number(match[2]) > 10;
+    });
+    const coverage = await page.evaluate(() => {
+      const canvas = document.querySelector('[data-offset-ghost="spine"] canvas');
+      const win = document.getElementById("client_gamewindow");
+      if (!canvas || !win) return null;
+      const c = canvas.getBoundingClientRect();
+      const w = win.getBoundingClientRect();
+      return {
+        dx: Math.abs(c.left - w.left),
+        dy: Math.abs(c.top - w.top),
+        dw: Math.abs(c.width - w.width),
+        dh: Math.abs(c.height - w.height),
+      };
+    });
+    console.log("ghost coverage", JSON.stringify(coverage));
+    mkdirSync("e2e-artifacts", { recursive: true });
+    await page.screenshot({ path: "e2e-artifacts/spine-ghost-offset.png" });
+    expect(coverage).not.toBeNull();
+    expect(coverage!.dx).toBeLessThan(2);
+    expect(coverage!.dy).toBeLessThan(2);
+    expect(coverage!.dw).toBeLessThan(2);
+    expect(coverage!.dh).toBeLessThan(2);
     const readout = await page.$eval(".ghost-layer .readout", (el) => el.textContent ?? "");
     expect(readout).toContain("zoom 150%");
     expect(
