@@ -164,7 +164,12 @@ export function counterSkeleton() {
     slots: [{ name: "body", bone: "root", attachment: "body" }],
     skins: { default: { body: { body: { x: 0, y: 0, width: 100, height: 100 } } } },
     animations: {
-      ASTAND: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 1, angle: 2 }] } } },
+      ASTAND: {
+        bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 1, angle: 2 }] } },
+        // A zero frame without `time`, as some Counter:Side exports have: the
+        // loader must default it (3.7 otherwise rejects the whole skeleton).
+        drawOrder: [{ offsets: [{ slot: "body", offset: 0 }] }],
+      },
       ATTACK1: { bones: { root: { rotate: [{ time: 0, angle: 0 }, { time: 0.6, angle: 3 }] } } },
       RUN: { bones: { root: { rotate: [{ time: 0, angle: -1 }, { time: 0.3, angle: 1 }] } } },
     },

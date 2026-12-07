@@ -19,7 +19,7 @@ import * as spine41 from "@pixi-spine/runtime-4.1";
 
 import { cachedFetch, type SpineFetchOptions } from "./caching";
 import { readAnimations, readLoopStarts, type SpineAnimation } from "./animations";
-import { spineRuntimeVersion, spineVersionFromBinary, spinePageUrl, type SpineRuntimeVersion } from "./spine-files";
+import { spineRuntimeVersion, spineVersionFromBinary, spinePageUrl, sanitizeSpineJson, retagSpineJson, type SpineRuntimeVersion } from "./spine-files";
 import { zoomAboutPivot } from "./zoom";
 
 // The runtime packages share one API surface but not one type identity.
@@ -111,16 +111,31 @@ function looksLikeJson(bytes: Uint8Array): boolean {
   return false;
 }
 
-/** Parses a JSON skeleton with the runtime its version names. */
+/**
+ * Parses a JSON skeleton with the runtime its version names. Some exports carry
+ * timelines the 3.7 parser rejects (a missing zero-frame `time` yields a NaN
+ * duration; the Counter:Side archive has such models), so the JSON is
+ * sanitized first and the sibling runtime is tried before giving up.
+ */
 function readJsonSkeleton(json: unknown, atlas: TextureAtlas, source: string): unknown {
-  const version = String((json as { skeleton?: { spine?: unknown } } | null)?.skeleton?.spine ?? "");
-  const runtime = RUNTIMES[spineRuntimeVersion(version) ?? "3.7"];
-  const parser = new runtime.SkeletonJson(new runtime.AtlasAttachmentLoader(atlas));
-  try {
-    return parser.readSkeletonData(json);
-  } catch (error) {
-    throw new Error(`Could not parse the spine skeleton ${source}: ${(error as Error).message}`);
+  const data = sanitizeSpineJson(json);
+  const version = String((data as { skeleton?: { spine?: unknown } } | null)?.skeleton?.spine ?? "");
+  const declared = spineRuntimeVersion(version) ?? "3.7";
+  const family: SpineRuntimeVersion[] =
+    declared === "3.7" || declared === "3.8" ? ["3.7", "3.8"] : ["4.0", "4.1"];
+  let lastError: unknown;
+  for (const candidate of [declared, ...family.filter((entry) => entry !== declared)]) {
+    const runtime = RUNTIMES[candidate];
+    const input = candidate === declared ? data : retagSpineJson(data, candidate);
+    try {
+      return new runtime.SkeletonJson(new runtime.AtlasAttachmentLoader(atlas)).readSkeletonData(input);
+    } catch (error) {
+      lastError = error;
+    }
   }
+  throw new Error(
+    `Could not parse the spine skeleton ${source}: ${(lastError as Error | null)?.message ?? "unknown error"}`,
+  );
 }
 
 export interface LoadedSpine {

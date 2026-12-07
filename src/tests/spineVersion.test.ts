@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { spinePageUrl, spineRuntimeVersion, spineVersionFromBinary } from "../spine/spine-files";
+import {
+  retagSpineJson,
+  sanitizeSpineJson,
+  spinePageUrl,
+  spineRuntimeVersion,
+  spineVersionFromBinary,
+} from "../spine/spine-files";
 
 /** The first bytes of a real Nikke `.skel` (spine 4.0.47). */
 const HEADER_40 = new Uint8Array([
@@ -60,6 +66,48 @@ describe("spineVersionFromBinary", () => {
     expect(spineVersionFromBinary(new Uint8Array())).toBe("");
     expect(spineVersionFromBinary(new Uint8Array(8))).toBe("");
     expect(spineVersionFromBinary(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 0x7f]))).toBe("");
+  });
+});
+
+describe("sanitizeSpineJson", () => {
+  test("defaults missing zero-frame times on drawOrder and events", () => {
+    const json = {
+      skeleton: { spine: "3.7.93" },
+      animations: {
+        A: {
+          drawOrder: [{ offsets: [] as unknown[] }, { time: 2, offsets: [] as unknown[] }],
+          events: [{ name: "x" }],
+          bones: { b: { rotate: [{ angle: 1 }] } },
+        },
+      },
+    };
+    sanitizeSpineJson(json);
+    const frames = json.animations.A.drawOrder as { time?: number }[];
+    expect(frames[0].time).toBe(0);
+    expect(frames[1].time).toBe(2);
+    const events = json.animations.A.events as { name: string; time?: number }[];
+    expect(events[0].time).toBe(0);
+    // Bone timelines are a different format; they are left untouched.
+    expect("time" in json.animations.A.bones.b.rotate[0]).toBe(false);
+  });
+
+  test("leaves invalid shapes alone", () => {
+    expect(sanitizeSpineJson(null)).toBeNull();
+    expect(sanitizeSpineJson({})).toEqual({});
+    expect(sanitizeSpineJson({ animations: { A: null } })).toEqual({ animations: { A: null } });
+  });
+});
+
+describe("retagSpineJson", () => {
+  test("copies the skeleton header, leaving the original alone", () => {
+    const json = { skeleton: { spine: "3.7.93", width: 100 }, animations: {} };
+    const retagged = retagSpineJson(json, "3.8") as {
+      skeleton: { spine: string; width: number };
+      animations: object;
+    };
+    expect(retagged.skeleton).toEqual({ spine: "3.8.99", width: 100 });
+    expect(json.skeleton.spine).toBe("3.7.93");
+    expect(retagged.animations).toBe(json.animations);
   });
 });
 

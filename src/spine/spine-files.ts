@@ -68,6 +68,38 @@ export function spinePageUrl(pageName: string, atlasUrl: string, base?: string):
 }
 
 /**
+ * Some exports omit `time` on a zero-time frame (draw order / events). The 3.7
+ * runtime reads that as NaN and rejects the whole skeleton; default it to 0.
+ * Mutates and returns the same JSON (callers don't reuse the raw frame times).
+ */
+export function sanitizeSpineJson(json: unknown): unknown {
+  const root = json as { animations?: Record<string, unknown> } | null;
+  if (!root || typeof root !== "object" || !root.animations) return json;
+  for (const animation of Object.values(root.animations)) {
+    if (!animation || typeof animation !== "object") continue;
+    for (const key of ["drawOrder", "events"] as const) {
+      const frames = (animation as Record<string, unknown>)[key];
+      if (!Array.isArray(frames)) continue;
+      for (const frame of frames) {
+        if (frame && typeof frame === "object" && typeof (frame as { time?: unknown }).time !== "number") {
+          (frame as { time?: number }).time = 0;
+        }
+      }
+    }
+  }
+  return json;
+}
+
+/** Copies the skeleton header with the version a parser runtime expects. */
+export function retagSpineJson(json: unknown, runtime: SpineRuntimeVersion): unknown {
+  const record = json as { skeleton?: Record<string, unknown> } | null;
+  if (!record || typeof record !== "object" || !record.skeleton) return json;
+  const spine =
+    runtime === "3.7" ? "3.7.93" : runtime === "3.8" ? "3.8.99" : runtime === "4.0" ? "4.0.47" : "4.1.20";
+  return { ...record, skeleton: { ...record.skeleton, spine } };
+}
+
+/**
  * Reads the version string out of a binary `.skel` header. Spine 3.8 (and
  * older) binaries lead with the skeleton hash *string*, then the version
  * ("3.8.99"); 4.x lead with two int32 hashes, so the version is the first

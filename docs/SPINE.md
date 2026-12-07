@@ -321,7 +321,10 @@ Skeletons are **Spine 3.7 JSON** (`3.7.93`), parsed by the bundled 3.7
 runtime. The archive lives on `raw.githubusercontent.com` (CORS `*`), so no
 proxy is needed; the repository is far past jsDelivr's package limit, so raw
 GitHub is the only host. Everything is cache-first through
-`lemmyao-spine-v1`.
+`lemmyao-spine-v1`. Some exports omit the zero-frame `time` on drawOrder/event
+frames, which the 3.7 parser turns into a NaN duration and rejects; the loader
+defaults that time to 0 and falls back to the sibling 3.x parser for other
+export quirks.
 
 Pick a model from the **Counter:Side** section of the Live2D tab:
 
