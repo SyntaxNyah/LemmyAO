@@ -64,6 +64,7 @@ describe("saved logins", () => {
       const section = await page.$eval("[data-login-status]", (e) => e.closest("section")?.textContent ?? "");
       expect(section).toContain("not encrypted");
       expect(section).toContain("localStorage");
+      expect(section).toContain("automatically");
     },
     30000,
   );

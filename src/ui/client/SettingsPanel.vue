@@ -753,10 +753,11 @@ onBeforeUnmount(() => {
 
         <p class="login-warning">
           <strong>Heads up:</strong> a saved login is stored in this browser's <code>localStorage</code>
-          under <code>serverLogins</code>, keyed by this server's address. It is <strong>not encrypted</strong>:
-          anyone with access to this browser profile, and any script running on this page, can read it. The
-          server may also log the login command. Use a unique password, avoid shared or public computers, and
-          press <strong>Forget</strong> here (or clear this site's data) if you think the browser has been
+          under <code>serverLogins</code>, keyed by this server's address, and is sent automatically every
+          time you join this server (including reconnects). It is <strong>not encrypted</strong>: anyone
+          with access to this browser profile, and any script running on this page, can read it. The server
+          may also log the login command. Use a unique password, avoid shared or public computers, and press
+          <strong>Forget</strong> here (or clear this site's data) if you think the browser has been
           compromised. Only pick a login style you know the server supports: a server that doesn't recognise
           <code>/login</code> may show the command as normal chat.
         </p>
@@ -779,7 +780,7 @@ onBeforeUnmount(() => {
           </div>
           <p class="muted">
             Saved details are never displayed again; a saved login shows as ***. It is sent only to this
-            server address.
+            server address, automatically, whenever you join.
           </p>
         </template>
 
