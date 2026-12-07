@@ -20,6 +20,7 @@ import {
 import { resolveShinyCostume } from "../../spine/shinycolors";
 import { resolveNikkeCostume } from "../../spine/nikke";
 import { ZOOM_DEFAULT, type WirePersona } from "../../spine/persona";
+import { chatboxFloor } from "../../spine/zoom";
 import type { SpineInfo } from "./types";
 
 /** Talking layers on a high track so a persona's animation mix can't collide. */
@@ -165,18 +166,7 @@ export class SpineController {
    * isn't rendered or has no layout.
    */
   private zoomFloor(): number | undefined {
-    const height = this.canvas.clientHeight || this.canvas.height;
-    if (!height) return undefined;
-    const box = document.getElementById("client_chatcontainer");
-    if (!box) return undefined;
-    const boxRect = box.getBoundingClientRect();
-    if (!Number.isFinite(boxRect.height) || boxRect.height <= 0) return undefined;
-    const canvasRect = this.canvas.getBoundingClientRect();
-    const floor = boxRect.top - canvasRect.top;
-    if (!Number.isFinite(floor)) return undefined;
-    // Clamp inside the canvas: a collapsed or odd layout still yields a sane
-    // pivot rather than pinning the zoom off-screen.
-    return Math.min(height, Math.max(height * 0.4, floor));
+    return chatboxFloor(this.canvas);
   }
 
   /** The zoom factor carried by a message/persona (`undefined` = 100%). */

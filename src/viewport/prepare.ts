@@ -17,7 +17,7 @@ import type { Model3dInfo } from "./mmd/types";
 import { getSpineController } from "./spine";
 import type { SpineInfo } from "./spine/types";
 import { clampZoom, decodePersona, loadPersona, ZOOM_DEFAULT, type WirePersona } from "../spine/persona";
-import { characterInfo, modelFormat, type CharacterInfo } from "../core/character";
+import { characterInfo, emotesFromIni, modelFormat, type CharacterInfo } from "../core/character";
 
 const SOUND_SENTINELS = new Set(["", "0", "1"]);
 
@@ -179,6 +179,8 @@ const prepareSpineModel = async (
   chatmsg: ChatMsg,
   hasPreanim: boolean,
 ): Promise<SpineInfo | null> => {
+  // Rendering off (low-end GPU / crash fallback): never build a skeleton.
+  if (!settings.live2d) return null;
   // A Live2D persona rides in the emote field: every supporting client
   // streams that costume from the API, whatever the char.ini model says.
   const persona = decodePersona(chatmsg.sprite);
@@ -217,6 +219,7 @@ const prepareSpineModel = async (
  * no preanim is measured. Returns null for plain sprite pairs.
  */
 const prepareSpinePair = async (chatmsg: ChatMsg): Promise<SpineInfo | null> => {
+  if (!settings.live2d) return null;
   if (!chatmsg.paired_name) return null;
   const saved = decodePersona(chatmsg.paired_emote) ?? loadPersona(chatmsg.paired_name);
   if (!saved) return null;
@@ -242,6 +245,14 @@ export const prepareMessage = async (
   // By the folder name the message carries, so iniswaps show the swapped character.
   const char = await characterInfo(packet.character);
   const chatmsg = buildChatMsg(packet, char);
+
+  // Live2D rendering is off (low-end GPU, or the crash fallback): a persona's
+  // `sc:` emote is not a 2D sprite name, so show the character's default emote
+  // instead of an invisible speaker. The wire copy is untouched.
+  if (!settings.live2d && decodePersona(chatmsg.sprite)) {
+    const fallback = emotesFromIni(char.ini).find((emote) => emote.anim);
+    if (fallback) chatmsg.sprite = fallback.anim;
+  }
 
   // Preload all assets in parallel; primes browser cache.
   chatmsg.preloadedAssets = await preloadMessageAssets(

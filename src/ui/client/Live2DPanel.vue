@@ -25,6 +25,7 @@ import {
   type NikkePose,
 } from "../../spine/nikke";
 import ComboBox, { type ComboItem } from "../components/ComboBox.vue";
+import { settings, setSetting } from "../../core/settings";
 import {
   clampZoom,
   enzaIdFromPath,
@@ -107,8 +108,8 @@ function idolForModel(model: string): string {
 }
 
 watch(
-  () => character.value?.name,
-  async (name) => {
+  [() => character.value?.name, () => settings.live2d],
+  async ([name]) => {
     generation++;
     preview?.destroy();
     preview = null;
@@ -121,6 +122,9 @@ watch(
     // the picker); everything else keeps the ShinyColors idol flow.
     const savedNikke = persona.value?.path.startsWith("nikke/") ?? false;
     source.value = savedNikke ? "nikke" : "shiny";
+    // Rendering off (low-end GPU / crash fallback): keep the saved choice but
+    // load and preview nothing until it is turned back on.
+    if (!settings.live2d) return;
     if (savedNikke) void loadNikkeManifest();
     // Selecting a character lands on her costumes: resolve the idol from the
     // char.ini model, the saved persona, or the character's own name.
@@ -268,7 +272,25 @@ function pickNikke(item: ComboItem) {
   void selectNikke(String(item.key), nikkePose.value);
 }
 
+/**
+ * Turns local Live2D rendering off/on. Off is the low-end-GPU (and crash)
+ * fallback: the player stays connected and their messages still carry the
+ * costume, but this browser renders sprites instead of skeletons.
+ */
+function toggleLive2d() {
+  const enable = !settings.live2d;
+  setSetting("live2d", enable);
+  if (enable) return; // the watcher above reloads this tab's preview
+  generation++;
+  preview?.destroy();
+  preview = null;
+  // Stand any courtroom canvases down now; the next message uses sprites.
+  window.dispatchEvent(new CustomEvent("live2d:disabled", { detail: "turned off in the Live2D tab" }));
+}
+
 async function showPersona(selection: SpinePersona) {
+  // Rendering off: the choice can still be stored, but nothing is loaded.
+  if (!settings.live2d) return;
   const current = ++generation;
   busy.value = true;
   error.value = false;
@@ -400,9 +422,29 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="panelEl" class="live2d">
-    <p v-if="!character" class="empty muted">
-      Pick a character first — then choose her Live2D costume and animation here.
+    <div class="render-row">
+      <span class="muted">Live2D rendering</span>
+      <button
+        class="btn"
+        :class="{ 'btn-primary': !settings.live2d }"
+        type="button"
+        data-live2d-toggle
+        :title="settings.live2d ? 'Skip all Live2D rendering (for low-end GPUs)' : 'Render Live2D characters again'"
+        @click="toggleLive2d"
+      >
+        {{ settings.live2d ? "Disable Live2D" : "Enable Live2D" }}
+      </button>
+    </div>
+    <p v-if="!settings.live2d" class="muted" data-live2d-off>
+      Live2D is off for this browser — for low-end GPUs, or after a graphics
+      crash. Your messages still carry your costume for everyone else; this
+      client shows 2D sprites until you turn rendering back on.
     </p>
+    <template v-else-if="!character">
+      <p class="empty muted">
+        Pick a character first — then choose her Live2D costume and animation here.
+      </p>
+    </template>
     <template v-else>
       <div class="persona-head">
         <p class="muted" data-live2d-current>
@@ -595,6 +637,14 @@ onBeforeUnmount(() => {
 }
 
 .persona-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.render-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

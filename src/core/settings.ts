@@ -96,6 +96,12 @@ const schema = {
   preanimGlow: field("preanimGlowEnabled", flagText, true),
   preanimGlowColor: field("preanimGlowColor", text, "#ffcf4d"),
   preanimGlowIntensity: field("preanimGlowIntensity", range(0, 100), 50),
+  /**
+   * Render Live2D/spine characters in this browser. Off skips every skeleton
+   * and WebGL context for low-end GPUs; personas still travel on the wire, so
+   * other clients keep seeing them. Toggled from the Live2D tab.
+   */
+  live2d: field("live2d", flagText, true),
 
   /** Join voice chat (listening) on servers that offer it; off until the player opts in. */
   voiceEnabled: field("voiceEnabled", flagText, false),

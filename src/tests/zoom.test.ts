@@ -1,8 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import { zoomAboutPivot, zoomSpineTransform } from "../spine/zoom";
+import { chatboxFloor, zoomAboutPivot, zoomSpineTransform } from "../spine/zoom";
 
 const BOUNDS = { x: -10, y: 20, width: 200, height: 400 };
 const FIT = { scale: 0.5, x: 100, y: 50 };
+
+/** Gives a happy-dom element a layout for the floor math. */
+function place(el: HTMLElement, top: number, height: number, clientHeight?: number): void {
+  const rect = {
+    top,
+    bottom: top + height,
+    left: 0,
+    right: 0,
+    width: 0,
+    height,
+    x: 0,
+    y: top,
+    toJSON: () => ({}),
+  } as DOMRect;
+  Object.defineProperty(el, "getBoundingClientRect", { value: () => rect });
+  if (clientHeight !== undefined) Object.defineProperty(el, "clientHeight", { value: clientHeight });
+}
 
 describe("zoomAboutPivot", () => {
   test("zoom 1 is an exact no-op", () => {
@@ -20,6 +37,53 @@ describe("zoomAboutPivot", () => {
   test("unusable zooms leave the fit untouched", () => {
     expect(zoomAboutPivot(FIT, 120, 200, 0)).toEqual(FIT);
     expect(zoomAboutPivot(FIT, 120, 200, Number.NaN)).toEqual(FIT);
+  });
+});
+
+describe("chatboxFloor", () => {
+  test("measures the chatbox top edge from the canvas top", () => {
+    const canvas = document.createElement("canvas");
+    place(canvas, 100, 0, 400);
+    const chatbox = document.createElement("div");
+    place(chatbox, 300, 80);
+    expect(chatboxFloor(canvas, chatbox)).toBe(200);
+  });
+
+  test("clamps the pivot into the visible band", () => {
+    const canvas = document.createElement("canvas");
+    place(canvas, 100, 0, 400);
+    const high = document.createElement("div");
+    place(high, 120, 80); // 20px above the canvas: clamped to 40% of its height
+    expect(chatboxFloor(canvas, high)).toBe(160);
+    const low = document.createElement("div");
+    place(low, 900, 80); // below the canvas: clamped to its bottom
+    expect(chatboxFloor(canvas, low)).toBe(400);
+  });
+
+  test("a canvas without a CSS size falls back to its backing height", () => {
+    const canvas = document.createElement("canvas");
+    canvas.height = 250;
+    place(canvas, 0, 0, 0);
+    const chatbox = document.createElement("div");
+    place(chatbox, 100, 50);
+    expect(chatboxFloor(canvas, chatbox)).toBe(100);
+  });
+
+  test("missing layout falls back to the feet pivot", () => {
+    const noHeight = document.createElement("canvas");
+    noHeight.height = 0;
+    place(noHeight, 0, 0, 0);
+    const chatbox = document.createElement("div");
+    place(chatbox, 100, 50);
+    expect(chatboxFloor(noHeight, chatbox)).toBeUndefined();
+
+    const visible = document.createElement("canvas");
+    place(visible, 0, 0, 400);
+    expect(chatboxFloor(visible, null)).toBeUndefined();
+
+    const collapsed = document.createElement("div");
+    place(collapsed, 200, 0);
+    expect(chatboxFloor(visible, collapsed)).toBeUndefined();
   });
 });
 

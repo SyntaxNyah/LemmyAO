@@ -415,4 +415,94 @@ describe("spine costumes", () => {
     await a.waitForSelector("#client_def_char > canvas.client_char_spine", { timeout: 45000 });
     await a.waitForFunction(() => document.querySelectorAll("canvas.client_char_spine").length >= 2);
   }, 90000);
+
+  test("the offset preview ghosts the streamed costume with its zoom", async () => {
+    const page = await openClient(browser, server, { stubs: costumeStubs() });
+    watchPage(page);
+    await joinAs(page, "Phoenix");
+    await page.$eval('[data-tab="live2d"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
+    await page.click('[data-tab="live2d"]');
+    await page.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length >= 1);
+    await page.click('[data-live2d-costume="stand"]');
+    await page.waitForSelector('[data-live2d-body="talk"]', { timeout: 45000 });
+    await page.$eval("[data-live2d-zoom]", (el) => {
+      const input = el as HTMLInputElement;
+      input.value = "150";
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    // Holding the Position pad shows the ghost; for a persona it must be the
+    // actual spine costume, framed at the persona's zoom.
+    await page.$eval('[aria-label="Sprite offset"]', (el) => el.scrollIntoView({ block: "center" }));
+    const box = await page.$eval('[aria-label="Sprite offset"]', (el) => {
+      const rect = el.getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    });
+    await page.mouse.move(box.x, box.y);
+    await page.mouse.down();
+    await page.waitForSelector('[data-offset-ghost="spine"]', { timeout: 45000 });
+    await page.waitForFunction(
+      () => document.querySelector('[data-offset-ghost="spine"] canvas')?.getAttribute("data-ghost-ready") === "true",
+      { timeout: 45000 },
+    );
+    const readout = await page.$eval(".ghost-layer .readout", (el) => el.textContent ?? "");
+    expect(readout).toContain("zoom 150%");
+    expect(
+      await page.$eval('[data-offset-ghost="spine"] canvas', (el) => (el as HTMLCanvasElement).width),
+    ).toBeGreaterThan(0);
+    // Release: the ghost disappears again.
+    await page.mouse.up();
+    await page.waitForFunction(() => !document.querySelector(".ghost-layer"));
+  }, 90000);
+
+  test("Live2D can be switched off, and a lost GPU context switches it off by itself", async () => {
+    const page = await openClient(browser, server, { stubs: costumeStubs() });
+    watchPage(page);
+    await joinAs(page, "Phoenix");
+    await page.$eval('[data-tab="live2d"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
+    await page.click('[data-tab="live2d"]');
+    await page.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length >= 1);
+    await page.click('[data-live2d-costume="stand"]');
+    await page.waitForSelector('[data-live2d-body="talk"]', { timeout: 45000 });
+
+    // The tab's switch turns rendering off for this browser and persists it.
+    await page.click("[data-live2d-toggle]");
+    await page.waitForSelector("[data-live2d-off]");
+    expect(await page.evaluate(() => localStorage.getItem("live2d"))).toBe("false");
+    expect(await page.$(".live2d canvas")).toBeNull();
+
+    // Messages still carry the persona; locally the default 2D sprite shows.
+    await say(page, "no webgl");
+    expect(
+      wires(page).some((line) => line.startsWith("C: MS#") && line.includes("sc:spine/idols/stand/1040260010/")),
+    ).toBe(true);
+    await page.waitForFunction(() => {
+      const img = document.querySelector("#client_def_char_img") as HTMLImageElement | null;
+      return !!img && img.src.includes("(a)normal");
+    });
+    expect(await page.$("canvas.client_char_spine")).toBeNull();
+
+    // Turning it back on renders the costume again.
+    await page.click("[data-live2d-toggle]");
+    await page.waitForFunction(() => localStorage.getItem("live2d") === "true");
+    await say(page, "webgl again");
+    await page.waitForSelector("canvas.client_char_spine", { timeout: 45000 });
+
+    // A lost WebGL context disables rendering instead of killing the session:
+    // the canvas leaves the stage and the next message renders as a sprite.
+    await page.evaluate(() => {
+      const canvas = document.querySelector("canvas.client_char_spine");
+      if (!canvas) throw new Error("no spine canvas on stage");
+      canvas.dispatchEvent(new Event("webglcontextlost"));
+    });
+    await page.waitForFunction(() => localStorage.getItem("live2d") === "false");
+    await page.waitForSelector("[data-live2d-off]");
+    await page.waitForFunction(() => !document.querySelector("canvas.client_char_spine"));
+    await say(page, "still connected");
+    await page.waitForFunction(() => {
+      const img = document.querySelector("#client_def_char_img") as HTMLImageElement | null;
+      return !!img && img.src.includes("(a)normal");
+    });
+    expect(await page.$("canvas.client_char_spine")).toBeNull();
+  }, 120000);
 });

@@ -41,3 +41,12 @@ export function getSpineController(slot: SpineSlot = "char"): Promise<SpineContr
 export function existingSpineController(slot: SpineSlot = "char"): SpineController | null {
   return resolved[slot] ?? null;
 }
+
+// Live2D was switched off (the Live2D tab, or the crash fallback in
+// src/spine/guard.ts): existing courtroom canvases leave the stage so the
+// client keeps running on sprites instead of rendering a dead rig.
+if (typeof window !== "undefined") {
+  window.addEventListener("live2d:disabled", () => {
+    for (const slot of ["char", "pair"] as const) resolved[slot]?.hide();
+  });
+}

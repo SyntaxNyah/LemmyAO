@@ -38,6 +38,34 @@ export function zoomAboutPivot(
 }
 
 /**
+ * The chatbox's top edge in canvas pixels: the visible bottom of the stage.
+ * Persona zoom pivots on this line instead of the canvas bottom, which sits
+ * behind the textbox — otherwise the first stretch of zoom happens where
+ * nobody can see it. Returns undefined (feet-pivot fallback) when the box
+ * isn't rendered or has no layout.
+ *
+ * `chatbox` is injectable for tests; callers in the page can omit it and get
+ * `#client_chatcontainer`.
+ */
+export function chatboxFloor(
+  canvas: HTMLElement,
+  chatbox: HTMLElement | null = typeof document === "undefined"
+    ? null
+    : document.getElementById("client_chatcontainer"),
+): number | undefined {
+  const height = canvas.clientHeight || (canvas as HTMLCanvasElement).height || 0;
+  if (!height || !chatbox) return undefined;
+  const boxRect = chatbox.getBoundingClientRect();
+  if (!Number.isFinite(boxRect.height) || boxRect.height <= 0) return undefined;
+  const canvasRect = canvas.getBoundingClientRect();
+  const floor = boxRect.top - canvasRect.top;
+  if (!Number.isFinite(floor)) return undefined;
+  // Clamp inside the canvas: a collapsed or odd layout still yields a sane
+  // pivot rather than pinning the zoom off-screen.
+  return Math.min(height, Math.max(height * 0.4, floor));
+}
+
+/**
  * Applies a zoom factor to a fitted transform, keeping the pose's horizontal
  * center and its feet line fixed: zooming in grows the rig upward (hair and
  * ears may crop at the top of the slot) and never lifts it off the floor or

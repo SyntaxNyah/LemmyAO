@@ -11,12 +11,26 @@ import {
   type LoadedSpine,
   type SpineScene,
 } from "./runtime";
-import { defaultCheckedAnimations, type SpineAnimation } from "./animations";
+import { defaultCheckedAnimations, findAnimation, resolveIdle, type SpineAnimation } from "./animations";
+import { onePerCategory } from "./persona";
 
 export interface PreviewResult {
   animations: SpineAnimation[];
   version: string;
   checked: string[];
+}
+
+/** What a viewport-style preview should show, instead of the viewer's checks. */
+export interface PreviewMix {
+  /** Body clip to loop; null plays the skeleton's own idle. */
+  body: string | null;
+  /** face_/eye_/lip_ clips layered above the body (one per category). */
+  overlays?: readonly string[];
+  /**
+   * Vertical zoom pivot in canvas pixels (the chatbox top line). Omit for the
+   * viewer's feet-line pivot.
+   */
+  pivotY?: number;
 }
 
 export class SpinePreview {
@@ -25,18 +39,26 @@ export class SpinePreview {
   private checked = new Set<string>();
   /** Zoom factor (1 = 100%) applied whenever the skeleton is fitted. */
   private zoom = 1;
+  /** Vertical zoom pivot (canvas px); undefined pivots on the feet line. */
+  private pivotY: number | undefined;
   /** Guards against an old costume finishing after a newer one was picked. */
   private generation = 0;
 
-  /** Shows `urls` on `canvas`, replacing whatever was shown before. */
+  /**
+   * Shows `urls` on `canvas`, replacing whatever was shown before. With a
+   * `mix`, the skeleton loops one body animation plus overlays (the way the
+   * courtroom renders a persona) instead of the viewer's checked animations.
+   */
   async show(
     canvas: HTMLCanvasElement,
     urls: { json?: string; skel?: string; atlas: string },
     zoom = 1,
+    mix?: PreviewMix,
   ): Promise<PreviewResult> {
     const generation = ++this.generation;
     this.dropAsset();
     this.zoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+    this.pivotY = mix?.pivotY;
     // Reuse the PIXI app when the same canvas keeps serving the viewer; a new
     // costume is just a new skeleton on it.
     let scene = this.scene;
@@ -57,9 +79,13 @@ export class SpinePreview {
       applyDefaultSkin(asset.spine);
       scene.app.stage.addChild(asset.spine);
       this.asset = asset;
-      this.checked = new Set(defaultCheckedAnimations(asset.animations));
       this.resize(canvas.clientWidth || canvas.width, canvas.clientHeight || canvas.height);
-      for (const name of this.checked) this.toggle(name, true);
+      if (mix) {
+        this.playMix(mix.body, mix.overlays ?? []);
+      } else {
+        this.checked = new Set(defaultCheckedAnimations(asset.animations));
+        for (const name of this.checked) this.toggle(name, true);
+      }
       return { animations: asset.animations, version: asset.version, checked: [...this.checked] };
     } catch (error) {
       if (generation === this.generation) this.dropAsset();
@@ -84,43 +110,69 @@ export class SpinePreview {
   /** Changes the zoom factor (1 = 100%) and re-fits the current skeleton. */
   setZoom(zoom: number): void {
     this.zoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
-    if (this.scene && this.asset) {
-      const canvas = this.scene.canvas;
-      fitSpine(
-        this.asset.spine,
-        Math.max(1, canvas.clientWidth || canvas.width),
-        Math.max(1, canvas.clientHeight || canvas.height),
-        0.92,
-        this.zoom,
-        undefined,
-        this.asset.fitBounds,
-      );
-    }
+    this.refit();
+  }
+
+  /** Moves the vertical zoom pivot (canvas px) and re-frames the skeleton. */
+  setPivot(pivotY: number | undefined): void {
+    this.pivotY = pivotY;
+    this.refit();
   }
 
   resize(width: number, height: number): void {
-    if (!this.scene || !this.asset) return;
+    if (!this.scene) return;
     this.scene.resize(width, height);
+    this.refit();
+  }
+
+  /** Fits the loaded skeleton onto the canvas with the current zoom/pivot. */
+  private refit(): void {
+    if (!this.scene || !this.asset) return;
+    const canvas = this.scene.canvas;
     fitSpine(
       this.asset.spine,
-      Math.max(1, width),
-      Math.max(1, height),
+      Math.max(1, canvas.clientWidth || canvas.width),
+      Math.max(1, canvas.clientHeight || canvas.height),
       0.92,
       this.zoom,
-      undefined,
+      this.pivotY,
       this.asset.fitBounds,
     );
+  }
+
+  /**
+   * Loops one body animation plus face_/eye_/lip_ overlays on tracks above it,
+   * the way the courtroom renders a persona (missing names fall back to idle).
+   */
+  private playMix(body: string | null, overlays: readonly string[]): void {
+    if (!this.asset) return;
+    const state = this.asset.spine.state;
+    state.clearTracks();
+    this.checked.clear();
+    const chosen = (body ? findAnimation(this.asset.animations, body) : null) ?? resolveIdle(this.asset.animations);
+    if (!chosen) return;
+    state.setAnimation(0, chosen, true);
+    this.checked.add(chosen);
+    const names = new Set(this.asset.animations.map((animation) => animation.name));
+    let track = 1;
+    for (const name of onePerCategory([...overlays])) {
+      if (name === chosen || !names.has(name)) continue;
+      state.setAnimation(track++, name, true);
+      this.checked.add(name);
+    }
   }
 
   /** Removes the current skeleton, keeping the PIXI app alive for the next one. */
   clear(): void {
     this.generation++;
+    this.pivotY = undefined;
     this.dropAsset();
   }
 
   /** Tears everything down (panel hidden/unmounted, cache cleared). */
   destroy(): void {
     this.generation++;
+    this.pivotY = undefined;
     this.dropAsset();
     this.scene?.destroy();
     this.scene = null;

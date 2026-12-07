@@ -142,6 +142,37 @@ missing sprite ("missingno"). The buttons in the tab update the preview
 immediately, and the **Exit Live2D** button at the top of the tab clears the
 choice and puts the character back on normal sprites.
 
+### Offset preview
+
+While the Position pad is being adjusted, the viewport shows a ghost of the
+character at the draft offset. For spine characters that ghost is the actual
+rig — the persona costume (or the char.ini model) is loaded into a throwaway
+canvas and framed exactly like the courtroom: same fit, same chatbox-top zoom
+pivot, same offset pan and flip — so the zoom can be judged before sending a
+message. Characters without a costume keep the 2D idle ghost. The ghost loads
+nothing while Live2D rendering is disabled.
+
+### Disabling Live2D
+
+The tab's **Disable Live2D** button turns rendering off for this browser
+(persisted as `live2d = false`). It exists for low-end GPUs: no skeleton is
+loaded and no WebGL context is created locally, while messages still carry the
+persona (`sc:` payload) so every other client keeps seeing the costume. The
+local view falls back to 2D sprites — a persona's `sc:` emote is shown as the
+character's default emote — and the sprite grid comes back for `shinycolors:`
+characters. **Enable Live2D** turns it back on immediately.
+
+A graphics failure also disables it automatically, without dropping the
+connection:
+
+- a lost or refused WebGL context (`webglcontextlost` /
+  `webglcontextcreationerror`) disables rendering live and removes the
+  courtroom canvases; the client keeps running on sprites;
+- a hard crash (tab killed) cannot run code, so a marker (`live2dGuard`) is
+  written while Live2D is on and cleared on a normal page close. If the next
+  session finds it, it starts with Live2D off and logs a notice. Turning it
+  back on in the tab clears the fallback.
+
 ### Pairing
 
 The paired character can be a persona too, without any protocol change:

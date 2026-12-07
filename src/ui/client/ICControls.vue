@@ -174,7 +174,7 @@ const pickedName = computed(() => state.characters[state.self.charId]?.name ?? "
 
 <template>
   <div class="ic-controls">
-    <template v-if="character && !character.live2d">
+    <template v-if="character && (!character.live2d || !settings.live2d)">
       <div class="emotes" role="listbox" aria-label="Emotes">
         <EmoteTile
           v-for="(emote, i) in visibleEmotes"

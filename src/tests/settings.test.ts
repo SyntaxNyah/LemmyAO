@@ -30,6 +30,7 @@ describe("settings", () => {
     expect(settings.emotePaging).toBe(false);
     expect(settings.emotePageSize).toBe(20);
     expect(settings.textSpeed).toBe(60);
+    expect(settings.live2d).toBe(true);
   });
 
   test("the preanim opt-out reads the classic UI's key", () => {
@@ -42,6 +43,20 @@ describe("settings", () => {
     setSetting("showPenaltyBars", true);
     expect(settings.showPenaltyBars).toBe(true);
     expect(localStorage.getItem("showPenaltyBars")).toBe("true");
+  });
+
+  test("Live2D rendering can be switched off for low-end GPUs", () => {
+    setSetting("live2d", false);
+    expect(settings.live2d).toBe(false);
+    expect(localStorage.getItem("live2d")).toBe("false");
+
+    // It is persisted: a reload keeps rendering off until the player opts in.
+    reloadSettings();
+    expect(settings.live2d).toBe(false);
+
+    resetSettings(["live2d"]);
+    expect(settings.live2d).toBe(true);
+    expect(localStorage.getItem("live2d")).toBeNull();
   });
 
   test("text speed is adjustable and clamped", () => {
