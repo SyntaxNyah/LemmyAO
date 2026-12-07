@@ -2,6 +2,7 @@ import * as aolib from "aolib-ts";
 import { state, resetSessionState } from "./state";
 import { emit } from "./events";
 import { logNotice } from "./log";
+import { redactLoginWire } from "./redact";
 
 export interface ConnectionOptions {
   /** ws:// or wss:// URL; ignored in local mode. */
@@ -46,6 +47,8 @@ export class Connection {
   socket: WebSocket | undefined;
   private abort: AbortController | undefined;
   private keepalive: ReturnType<typeof setInterval> | undefined;
+  /** Outbound frames sent while > 0 are omitted from the debug log. */
+  private sensitiveSends = 0;
 
   constructor(readonly options: ConnectionOptions) {}
 
@@ -60,7 +63,7 @@ export class Connection {
     this.server = aolib.server({
       disableAutoJson: disableJson,
       send: (wire) => {
-        console.debug(`C: ${wire}`);
+        console.debug(`C: ${redactLoginWire(wire, this.sensitiveSends > 0)}`);
         if (local) this.clientSession.receive(wire);
         else this.socket?.send(wire);
       },
@@ -113,6 +116,20 @@ export class Connection {
   sendRaw(wire: string) {
     const jsonMode = (this.server as unknown as { jsonMode?: boolean }).jsonMode === true;
     if (this.socket?.readyState === WebSocket.OPEN && !jsonMode) this.socket.send(wire);
+  }
+
+  /**
+   * Starts a burst of sends whose contents must not reach the debug log.
+   * Returns the matching end function; safe to call in a finally block.
+   */
+  beginSensitiveSends(): () => void {
+    this.sensitiveSends += 1;
+    let ended = false;
+    return () => {
+      if (ended) return;
+      ended = true;
+      this.sensitiveSends = Math.max(0, this.sensitiveSends - 1);
+    };
   }
 
   disconnect() {

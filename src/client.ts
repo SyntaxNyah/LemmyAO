@@ -11,6 +11,7 @@ import { version } from "./version";
 import { onReplayGo } from "./dom/onReplayGo";
 import * as aolib from "aolib-ts";
 import { registerProtocol } from "./registerProtocol";
+import { installAutoLogin } from "./core/serverLogin";
 import { Connection } from "./core/connection";
 import { coreHandlers } from "./core/protocol";
 import { state } from "./core/state";
@@ -25,6 +26,10 @@ export { autoChar, autoArea };
 // plays a recorded log, `server` acts as a live one-area server for local
 // character testing (see src/dom/serverMode.ts). Both loop send -> receive.
 const isLocalMode = mode === "replay" || mode === "server";
+
+// Saved per-server logins run on every join; import-time registration keeps
+// it active for the whole session, including reconnects.
+installAutoLogin();
 
 document.title = serverName;
 

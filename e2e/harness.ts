@@ -67,8 +67,8 @@ export interface Server {
 }
 
 /** The demo server (serving the built app from dist/) on a free port. */
-export async function startServer(): Promise<Server> {
-  const proc: Subprocess = spawn(["bun", "server.ts"], { env: { ...process.env, PORT: "0" }, stdout: "pipe", stderr: "inherit" });
+export async function startServer(env: Record<string, string> = {}): Promise<Server> {
+  const proc: Subprocess = spawn(["bun", "server.ts"], { env: { ...process.env, PORT: "0", ...env }, stdout: "pipe", stderr: "inherit" });
   const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
   let out = "";
   while (!/demo server on (\S+)/.test(out)) {

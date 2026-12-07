@@ -7,6 +7,10 @@ export interface CoreEvents {
   closed: { code: number; reason: string };
   /** The handshake finished and the area/character lists are loaded. */
   joined: void;
+  /** AUTH: the server's answer to a login or logout. */
+  auth: packets.AUTH["auth_state"];
+  /** An OOC message; auto-login watches server prompts and confirmations. */
+  ooc: packets.CTToClient;
   /** An in-character message for the viewport to play. */
   icMessage: packets.MSToClient;
   /** A moderator was called. */

@@ -232,6 +232,7 @@ export function coreHandlers(conn: Connection): CoreHandlers {
         fromServer: p.is_from_server,
         time: Date.now(),
       });
+      emit("ooc", p);
     },
 
     ZZ: (p) => {
@@ -331,6 +332,7 @@ export function coreHandlers(conn: Connection): CoreHandlers {
 
     AUTH: (p) => {
       state.self.moderator = p.auth_state === AuthState.success;
+      emit("auth", p.auth_state);
     },
 
     BB: (p) => {

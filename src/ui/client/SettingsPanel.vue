@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { getFavouriteCharacters, settings, setSetting, resetSettings, type SettingKey } from "../../core/settings";
 import { exportLog } from "../../dom/exportLog";
 import { modcall_test } from "../../dom/modCallTest";
@@ -31,6 +31,18 @@ import {
 } from "../../spine/shinycolors";
 import type { SpineAnimation } from "../../spine/animations";
 import type { SpinePreview } from "../../spine/preview";
+import {
+  attemptAutoLogin,
+  currentServerKey,
+  forgetLogin,
+  getSavedLoginSummary,
+  loginStatus,
+  loginStyleFor,
+  saveLogin,
+  type LoginStyle,
+  type ResolvedLoginStyle,
+  type SavedLoginSummary,
+} from "../../core/serverLogin";
 
 // Bound, not a literal src: the template compiler would turn a literal into an import.
 const logo = "logo-new.png";
@@ -49,6 +61,7 @@ const SECTIONS: Record<string, string> = {
   spine: "spine live2d idolmaster shinycolors costume costumes viewer preview dress animations chibi stand",
   log: "log chat log download export transcript txt html",
   server: "server name address software version players description list leave disconnect exit",
+  login: "login log in account username user password credentials sign in auth moderator",
   advanced: "advanced reset defaults",
   about: "about version credits lemmyao webao",
 };
@@ -181,6 +194,128 @@ function setEmotePageSize(event: Event) {
   const parsed = Math.round(Number(input.value));
   setSetting("emotePageSize", input.value.trim() !== "" && Number.isFinite(parsed) ? parsed : 20);
   input.value = String(settings.emotePageSize);
+}
+
+// --- Login (per server) -----------------------------------------------------
+
+const loginHost = computed(() => {
+  // Recompute when a reconnect replaces the connection or the server identifies itself.
+  void state.connection.status;
+  void state.server.software;
+  return currentServerKey();
+});
+const savedLogin = ref<SavedLoginSummary | null>(null);
+const editingLogin = ref(false);
+const loginUsername = ref("");
+const loginPassword = ref("");
+const loginStyle = ref<LoginStyle>("auto");
+const loginNotice = ref("");
+const loginNoticeError = ref(false);
+const detectedLoginStyle = computed(() => loginStyleFor(state.server.software));
+
+watch(
+  loginHost,
+  (host) => {
+    savedLogin.value = host ? getSavedLoginSummary(host) : null;
+    editingLogin.value = false;
+    loginUsername.value = "";
+    loginPassword.value = "";
+    loginNotice.value = "";
+    loginNoticeError.value = false;
+  },
+  { immediate: true },
+);
+
+const STYLE_LABELS: Record<ResolvedLoginStyle, string> = {
+  athena: "Username + password (/login username password)",
+  kfo: "Password only (/login password)",
+  akashi: "Prompted (/login, then username password)",
+};
+
+function styleLabel(style: LoginStyle) {
+  if (style !== "auto") return STYLE_LABELS[style];
+  return detectedLoginStyle.value
+    ? `Automatic (${STYLE_LABELS[detectedLoginStyle.value]})`
+    : "Automatic (unrecognised server: no auto-login)";
+}
+
+const loginStatusText = computed(() => {
+  if (state.self.moderator && loginStatus.state !== "failed") return "Logged in (moderator).";
+  if (loginStatus.detail) return loginStatus.detail;
+  switch (loginStatus.state) {
+    case "success":
+      return "Logged in.";
+    case "sent":
+      return "Login sent; waiting for the server.";
+    case "attempting":
+      return "Logging in…";
+    case "failed":
+      return "Login failed.";
+    default:
+      return savedLogin.value
+        ? "Saved. It will be sent when you join this server."
+        : "No login saved for this server.";
+  }
+});
+
+function setLoginStyle(event: Event) {
+  const value = (event.target as HTMLSelectElement).value;
+  loginStyle.value = value === "athena" || value === "kfo" || value === "akashi" ? value : "auto";
+}
+
+function startLoginEdit() {
+  editingLogin.value = true;
+  loginUsername.value = "";
+  loginPassword.value = "";
+  loginStyle.value = savedLogin.value?.style ?? "auto";
+  loginNotice.value = "";
+  loginNoticeError.value = false;
+}
+
+function cancelLoginEdit() {
+  editingLogin.value = false;
+  loginUsername.value = "";
+  loginPassword.value = "";
+  loginNotice.value = "";
+  loginNoticeError.value = false;
+}
+
+function saveServerLogin() {
+  const host = loginHost.value;
+  if (!host || !loginPassword.value) return;
+  const saved = saveLogin(host, {
+    username: loginUsername.value,
+    password: loginPassword.value,
+    style: loginStyle.value,
+  });
+  if (!saved) {
+    loginNotice.value = "Could not save the login in this browser. Private browsing may block storage.";
+    loginNoticeError.value = true;
+    return;
+  }
+  editingLogin.value = false;
+  loginUsername.value = "";
+  loginPassword.value = "";
+  savedLogin.value = getSavedLoginSummary(host);
+  loginNotice.value = `Saved for ${host}. It is hidden as *** from now on.`;
+  loginNoticeError.value = false;
+  if (state.connection.status === "joined") attemptAutoLogin();
+}
+
+function forgetServerLogin() {
+  const host = loginHost.value;
+  if (!host) return;
+  const removed = forgetLogin(host);
+  savedLogin.value = getSavedLoginSummary(host);
+  editingLogin.value = false;
+  loginNotice.value = removed
+    ? `Removed the saved login for ${host}.`
+    : "Could not remove the saved login from this browser.";
+  loginNoticeError.value = !removed;
+}
+
+function logInNow() {
+  attemptAutoLogin();
 }
 
 // --- Spine viewer (ShinyColors costumes) -----------------------------------
@@ -602,6 +737,108 @@ onBeforeUnmount(() => {
       <div><a class="btn" href="index.html">Back to server list</a></div>
     </section>
 
+    <section v-show="visible('login')" class="section">
+      <h3>Login</h3>
+      <template v-if="loginHost">
+        <dl class="info">
+          <dt>Server</dt>
+          <dd>{{ loginHost }}</dd>
+          <template v-if="state.server.software">
+            <dt>Software</dt>
+            <dd>{{ state.server.software }} {{ state.server.version }}</dd>
+          </template>
+          <dt>Status</dt>
+          <dd data-login-status>{{ loginStatusText }}</dd>
+        </dl>
+
+        <p class="login-warning">
+          <strong>Heads up:</strong> a saved login is stored in this browser's <code>localStorage</code>
+          under <code>serverLogins</code>, keyed by this server's address. It is <strong>not encrypted</strong>:
+          anyone with access to this browser profile, and any script running on this page, can read it. The
+          server may also log the login command. Use a unique password, avoid shared or public computers, and
+          press <strong>Forget</strong> here (or clear this site's data) if you think the browser has been
+          compromised. Only pick a login style you know the server supports: a server that doesn't recognise
+          <code>/login</code> may show the command as normal chat.
+        </p>
+
+        <template v-if="savedLogin && !editingLogin">
+          <dl class="info" data-login-saved>
+            <dt>Username</dt>
+            <dd>***</dd>
+            <dt>Password</dt>
+            <dd>***</dd>
+            <dt>Login style</dt>
+            <dd>{{ styleLabel(savedLogin.style) }}</dd>
+          </dl>
+          <div class="buttons">
+            <button class="btn" @click="startLoginEdit">Change</button>
+            <button class="btn danger" @click="forgetServerLogin">Forget</button>
+            <button class="btn" :disabled="state.connection.status !== 'joined'" @click="logInNow">
+              Log in now
+            </button>
+          </div>
+          <p class="muted">
+            Saved details are never displayed again; a saved login shows as ***. It is sent only to this
+            server address.
+          </p>
+        </template>
+
+        <form v-else class="login-form" @submit.prevent="saveServerLogin">
+          <label class="field">
+            <span class="field-label">Username</span>
+            <input
+              v-model="loginUsername"
+              class="input"
+              type="text"
+              autocomplete="off"
+              placeholder="Account username, if the server uses one"
+            />
+          </label>
+          <label class="field">
+            <span class="field-label">Password</span>
+            <input
+              v-model="loginPassword"
+              class="input"
+              type="password"
+              autocomplete="new-password"
+              placeholder="Account or moderator password"
+            />
+          </label>
+          <label class="field">
+            <span class="field-label">Login style</span>
+            <select class="input" :value="loginStyle" @change="setLoginStyle">
+              <option value="auto">Automatic (detect from server software)</option>
+              <option value="athena">Username + password (/login username password)</option>
+              <option value="kfo">Password only (/login password)</option>
+              <option value="akashi">Prompted (Akashi: /login, then username password)</option>
+            </select>
+          </label>
+          <p v-if="loginStyle === 'auto' && !detectedLoginStyle" class="muted">
+            This server didn't identify as Akashi, Athena/Nyathena or KFO-Server. Automatic login sends
+            nothing here until you pick a login style.
+          </p>
+          <p class="muted">
+            Some servers use accounts for moderator tools, others for saved characters and perks. The login
+            is saved separately for this server address and is never shown again.
+          </p>
+          <div class="buttons">
+            <button class="btn btn-primary" type="submit" :disabled="!loginPassword">Save login</button>
+            <button v-if="savedLogin" class="btn" type="button" @click="cancelLoginEdit">Cancel</button>
+          </div>
+        </form>
+
+        <p
+          v-if="loginNotice"
+          :class="loginNoticeError ? 'danger-text' : 'muted'"
+          role="status"
+          data-login-notice
+        >
+          {{ loginNotice }}
+        </p>
+      </template>
+      <p v-else class="muted">Join a server to set up its login.</p>
+    </section>
+
     <section v-show="visible('log')" class="section">
       <h3>Chat log</h3>
       <div class="buttons">
@@ -873,6 +1110,26 @@ h3 {
   display: flex;
   gap: 6px;
   max-width: 420px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 420px;
+}
+
+.login-warning {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  line-height: 1.5;
+}
+
+.login-warning code {
+  font-size: 12px;
 }
 
 .danger {

@@ -284,6 +284,29 @@ describe("court and logs", () => {
     expect(state.court.testimony).toBeNull();
   });
 
+  test("AUTH reports the login result to listeners", () => {
+    const seen: string[] = [];
+    const off = on("auth", (auth) => seen.push(auth));
+    server().AUTH({ auth_state: AuthState.success });
+    server().AUTH({ auth_state: AuthState.failed });
+    off();
+
+    expect(seen).toEqual([AuthState.success, AuthState.failed]);
+    expect(state.self.moderator).toBe(false);
+  });
+
+  test("CT reports server messages for prompt watchers", () => {
+    const seen: string[] = [];
+    const off = on("ooc", (packet) => {
+      if (packet.is_from_server) seen.push(packet.message);
+    });
+    server().CT({ name: "Server", message: "Please enter your username and password.", is_from_server: true });
+    server().CT({ name: "Maya", message: "hi", is_from_server: false });
+    off();
+
+    expect(seen).toEqual(["Please enter your username and password."]);
+  });
+
   test("logs are capped", () => {
     for (let i = 0; i < LOG_LIMIT + 5; i++) server().CT({ name: "a", message: String(i), is_from_server: false });
     expect(state.oocLog).toHaveLength(LOG_LIMIT);

@@ -3,8 +3,9 @@
  *
  * Serves the client + assets AND speaks enough of the AO protocol (via
  * aolib) to get clients into a single shared area, then relays IC (MS),
- * OOC (CT) and music (MC) to everyone. Not a real server: no auth, no
- * moderation, no persistence; the areas listed all share one room.
+ * OOC (CT) and music (MC) to everyone. Not a real server: the demo login
+ * exists only to test saved logins; no moderation or persistence. The areas
+ * listed all share one room.
  *
  *   bun run server
  *   → open the printed URL, pick a character, chat. Open it in a second
@@ -12,6 +13,7 @@
  */
 
 import {
+  AuthState,
   client as aoClient,
   PlayerDataType,
   PlayerListUpdate,
@@ -19,6 +21,14 @@ import {
 } from "aolib-ts";
 
 const PORT = Number(process.env.PORT ?? 8081);
+
+// Demo credentials for the e2e auto-login tests. Deliberately fake: the demo
+// server is not a real auth system, it only speaks enough /login to exercise
+// the client's saved-login flow.
+const DEMO_LOGIN_USER = "demo";
+const DEMO_LOGIN_PASS = "secret";
+// Opt-in JSON wire, so e2e can exercise the client's JSON logins as well.
+const JSON_MODE = process.env.DEMO_JSON === "1";
 
 // Character roster offered to clients. Names must match character folders
 // (lowercased) under the asset host. The local dev-assets 3D characters, a
@@ -104,6 +114,16 @@ function setupSession(ws: { send(data: string): void }, assetUrl: string): Clien
   });
 
   const playerId = ++playerSeq;
+  let loginPrompt = false;
+
+  const replyLogin = (ok: boolean) => {
+    session.send.AUTH({ auth_state: ok ? AuthState.success : AuthState.failed });
+    session.send.CT({
+      name: "Server",
+      message: ok ? "Logged in as moderator." : "Incorrect password.",
+      is_from_server: true,
+    });
+  };
 
   session.on.HI(() => {
     session.send.ID({ player_id: playerId, software: "LemmyAO-demo", version: "1.0" });
@@ -206,6 +226,28 @@ function setupSession(ws: { send(data: string): void }, assetUrl: string): Clien
   });
   session.on.CT((packet) => {
     const message = (packet as { message: string }).message;
+    // Demo login: /login opens an Akashi-style prompt, /login <args> takes
+    // either the KFO password-only or the Athena username + password form.
+    if (message === "/login") {
+      loginPrompt = true;
+      session.send.CT({
+        name: "Server",
+        message: "Entering login prompt.\nPlease enter your username and password.",
+        is_from_server: true,
+      });
+      return;
+    }
+    if (loginPrompt) {
+      loginPrompt = false;
+      const [user, pass, extra] = message.split(" ");
+      replyLogin(extra === undefined && user === DEMO_LOGIN_USER && pass === DEMO_LOGIN_PASS);
+      return;
+    }
+    if (message.startsWith("/login ")) {
+      const args = message.slice("/login ".length);
+      replyLogin(args === DEMO_LOGIN_PASS || args === `${DEMO_LOGIN_USER} ${DEMO_LOGIN_PASS}`);
+      return;
+    }
     if (message.startsWith("/bb ")) return session.send.BB({ message: message.slice(4) } as never);
     // Pairing is a server command; the client also sends paired_charid on its
     // own messages, so the demo server only needs to swallow the command.
@@ -289,7 +331,7 @@ const server = Bun.serve<{ session: ClientSession | null; assetUrl: string }>({
       ws.data.session = setupSession(ws, ws.data.assetUrl);
       sessions.add(ws.data.session);
       // The client waits for a decryptor packet before sending HI.
-      ws.data.session.send.decryptor({ value: "NOENCRYPT" } as never);
+      ws.data.session.send.decryptor({ value: JSON_MODE ? "JSON" : "NOENCRYPT" } as never);
       console.log(`[ao] client connected (${sessions.size} online)`);
     },
     message(ws, msg) {
