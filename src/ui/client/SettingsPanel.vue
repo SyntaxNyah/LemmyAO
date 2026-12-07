@@ -752,11 +752,13 @@ onBeforeUnmount(() => {
         </dl>
 
         <p class="login-warning">
-          <strong>Heads up:</strong> a saved login is stored in this browser's <code>localStorage</code>
-          under <code>serverLogins</code>, keyed by this server's address, and is sent automatically every
-          time you join this server (including reconnects). It is <strong>not encrypted</strong>: anyone
-          with access to this browser profile, and any script running on this page, can read it. The server
-          may also log the login command. Use a unique password, avoid shared or public computers, and press
+          <strong>This login is for one server only:</strong> it belongs to <code>{{ loginHost }}</code> and
+          is sent automatically every time you join <em>this</em> server (including reconnects). It is stored
+          in this browser's <code>localStorage</code> under <code>serverLogins</code>, keyed by that exact
+          address. Every other server has its own separate record, and this login is <strong>never sent to
+          a server you didn't save it for</strong>. It is <strong>not encrypted</strong>: anyone with access
+          to this browser profile, and any script running on this page, can read it. The server may also log
+          the login command. Use a unique password, avoid shared or public computers, and press
           <strong>Forget</strong> here (or clear this site's data) if you think the browser has been
           compromised. Only pick a login style you know the server supports: a server that doesn't recognise
           <code>/login</code> may show the command as normal chat.
@@ -779,8 +781,9 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <p class="muted">
-            Saved details are never displayed again; a saved login shows as ***. It is sent only to this
-            server address, automatically, whenever you join.
+            Saved details are never displayed again; a saved login shows as ***. This record belongs only to
+            <code>{{ loginHost }}</code>: it is sent there automatically on join and is never sent to any
+            other server.
           </p>
         </template>
 
@@ -820,7 +823,8 @@ onBeforeUnmount(() => {
           </p>
           <p class="muted">
             Some servers use accounts for moderator tools, others for saved characters and perks. The login
-            is saved separately for this server address and is never shown again.
+            is saved separately for <code>{{ loginHost }}</code> and is never sent to another server. It is
+            never shown again.
           </p>
           <div class="buttons">
             <button class="btn btn-primary" type="submit" :disabled="!loginPassword">Save login</button>

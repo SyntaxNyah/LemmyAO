@@ -65,6 +65,7 @@ describe("saved logins", () => {
       expect(section).toContain("not encrypted");
       expect(section).toContain("localStorage");
       expect(section).toContain("automatically");
+      expect(section).toContain("never sent to");
     },
     30000,
   );
