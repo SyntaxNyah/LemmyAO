@@ -17,7 +17,7 @@ export const UI_SCALE_ZONES = [
 export type UiScaleZone = (typeof UI_SCALE_ZONES)[number];
 
 export const UI_SCALE_LABELS: Record<UiScaleZone, string> = {
-  ic: "IC message bar",
+  ic: "IC chat text",
   emotes: "IC options",
   log: "Chatlog",
   live2d: "Live2D",

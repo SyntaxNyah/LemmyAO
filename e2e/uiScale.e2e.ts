@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { clientUrl, launch, openClient, rect, settle, spectate, startServer, type Server } from "./harness";
+import { clientUrl, joinAs, launch, openClient, rect, say, settle, spectate, startServer, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -18,6 +18,15 @@ afterAll(async () => {
 async function client(): Promise<Page> {
   const page = await openClient(browser, server);
   await spectate(page);
+  return page;
+}
+
+/** A joined character with one rendered IC message, so the chatbox has text. */
+async function chatting(): Promise<Page> {
+  const page = await openClient(browser, server);
+  await joinAs(page, "Phoenix");
+  await say(page, "hello chatbox");
+  await page.waitForFunction(() => document.querySelector("#client_inner_chat")?.textContent?.includes("hello chatbox"));
   return page;
 }
 
@@ -108,6 +117,7 @@ describe("per-panel Ctrl+wheel text sizing", () => {
     const before = await rect(page, input);
     const stageBefore = await rect(page, ".viewport-frame");
     const optionsBefore = await rect(page, '.panel[aria-label="IC Options"]');
+    const slotBefore = await rect(page, '.slot[data-drop-slot="g.0.1"]');
     await page.type(input, "The quick brown fox jumps over the lazy dog. ".repeat(8));
     await page.waitForFunction(
       (selector) => (document.querySelector(selector) as HTMLTextAreaElement).clientHeight > 44,
@@ -117,46 +127,83 @@ describe("per-panel Ctrl+wheel text sizing", () => {
     const after = await rect(page, input);
     const stageAfter = await rect(page, ".viewport-frame");
     const optionsAfter = await rect(page, '.panel[aria-label="IC Options"]');
+    const slotAfter = await rect(page, '.slot[data-drop-slot="g.0.1"]');
     expect(after.height).toBeGreaterThan(before.height);
     expect(after.top).toBeCloseTo(before.top, 0);
     expect(after.bottom).toBeGreaterThan(before.bottom + 10);
     expect(Math.abs(stageAfter.height - stageBefore.height)).toBeLessThan(2);
     expect(optionsAfter.top).toBeGreaterThan(optionsBefore.top + 10);
+    expect(slotAfter.top).toBeGreaterThan(slotBefore.top + 10);
     expect(await page.$eval(input, (el) => (el as HTMLTextAreaElement).value)).not.toContain(String.fromCharCode(10));
   });
 
-  test("Ctrl+wheel over the IC view resizes only its text, never the page", async () => {
-    const page = await client();
-    const input = "#client_inputbox";
-    const font = () => page.$eval(input, (el) => Number.parseFloat(getComputedStyle(el).fontSize));
-    const pageState = () => page.evaluate(() => ({ width: innerWidth, dpr: devicePixelRatio }));
-    const beforeFont = await font();
-    const beforePage = await pageState();
-    await ctrlWheel(page, '.panel[aria-label="Viewport"] .viewport-box', -120);
-    await page.waitForFunction((selector) => {
-      const form = (document.querySelector(selector) as HTMLElement).closest(".ic-input") as HTMLElement;
-      return form.style.getPropertyValue("--ui-scale") === "1.1";
-    }, {}, input);
-    expect(await font()).toBeGreaterThan(beforeFont);
-    expect(await pageState()).toEqual(beforePage);
-    expect(await page.$eval('.panel[aria-label="Viewport"] > .viewport-panel', (el) => getComputedStyle(el).zoom)).toBe("1");
+  test("the tab strip below the viewport moves with the grown composer", async () => {
+    const layout = {
+      root: {
+        kind: "split",
+        dir: "row",
+        size: 1,
+        children: [
+          {
+            kind: "split",
+            dir: "column",
+            size: 2.1,
+            children: [
+              { kind: "group", tabs: ["viewport"], active: "viewport", size: 2.4 },
+              { kind: "group", tabs: ["emotes", "live2d"], active: "emotes", size: 1 },
+            ],
+          },
+          {
+            kind: "group",
+            tabs: ["log", "ooc", "areas", "music", "players", "background", "evidence", "settings"],
+            active: "log",
+            size: 1,
+          },
+        ],
+      },
+    };
+    const page = await openClient(browser, server, { storage: { panelLayout: JSON.stringify(layout) } });
+    await spectate(page);
+    const tab = '[data-tab="emotes"]';
+    const before = await rect(page, tab);
+    await page.type("#client_inputbox", "The quick brown fox jumps over the lazy dog. ".repeat(8));
+    await page.waitForFunction(() => (document.querySelector("#client_inputbox") as HTMLTextAreaElement).clientHeight > 44);
+    expect((await rect(page, tab)).top).toBeGreaterThan(before.top + 10);
   });
 
-  test("the IC bar has its own text scale and grows, then scrolls at its cap", async () => {
+  test("Ctrl+wheel over the IC view scales the courtside chat text, not the input", async () => {
+    const page = await chatting();
+    const chat = "#client_chatcontainer";
+    const input = "#client_inputbox";
+    const chatFont = () => page.$eval(chat, (el) => Number.parseFloat(getComputedStyle(el).fontSize));
+    const inputFont = () => page.$eval(input, (el) => Number.parseFloat(getComputedStyle(el).fontSize));
+    const pageState = () => page.evaluate(() => ({ width: innerWidth, dpr: devicePixelRatio }));
+    const beforeChat = await chatFont();
+    const beforeInput = await inputFont();
+    const beforePage = await pageState();
+
+    await ctrlWheel(page, '.panel[aria-label="Viewport"] .viewport-box', -120);
+    await page.waitForFunction(() => (document.querySelector(".shell") as HTMLElement).style.getPropertyValue("--ic-text-scale") === "1.1");
+    await settle(100);
+    expect(await chatFont()).toBeGreaterThan(beforeChat);
+    expect(await inputFont()).toBeCloseTo(beforeInput, 1);
+    expect(await pageState()).toEqual(beforePage);
+    expect(await page.$eval('.panel[aria-label="Viewport"] > .viewport-panel', (el) => getComputedStyle(el).zoom)).toBe("1");
+
+    // The input is still a valid wheel target, but it scales the same chat text.
+    const beforeInputWheel = await chatFont();
+    await ctrlWheel(page, input, -120);
+    await page.waitForFunction(() => (document.querySelector(".shell") as HTMLElement).style.getPropertyValue("--ic-text-scale") === "1.2");
+    await settle(100);
+    expect(await chatFont()).toBeGreaterThan(beforeInputWheel);
+    expect(await inputFont()).toBeCloseTo(beforeInput, 1);
+  });
+
+  test("Shift+Enter grows the composer and long text scrolls at its cap", async () => {
     const page = await client();
     const input = "#client_inputbox";
-    const font = () => page.$eval(input, (el) => Number.parseFloat(getComputedStyle(el).fontSize));
     const height = () => page.$eval(input, (el) => el.getBoundingClientRect().height);
-    const beforeFont = await font();
     const beforeHeight = await height();
-
-    await ctrlWheel(page, input, -120);
-    await page.waitForFunction((selector) => {
-      const form = (document.querySelector(selector) as HTMLElement).closest(".ic-input") as HTMLElement;
-      return form.style.getPropertyValue("--ui-scale") === "1.1";
-    }, {}, input);
-    expect(await font()).toBeGreaterThan(beforeFont);
-    expect(await scaleOf(page, '.panel[aria-label="Settings"]')).toBe("1");
 
     await page.type(input, "first line");
     await page.keyboard.down("Shift");

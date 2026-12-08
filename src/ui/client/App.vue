@@ -11,6 +11,7 @@ import SettingsPanel from "./SettingsPanel.vue";
 import { DEFAULT_TABS, type TabId } from "./tabs";
 import { draft, sendIC } from "../../core/commands";
 import { getPairOrder } from "../../dom/pairOrder";
+import { resizeChatbox } from "../../dom/resizeChatbox";
 import OOCChat from "./OOCChat.vue";
 import BackgroundPanel from "./BackgroundPanel.vue";
 import EvidencePanel from "./EvidencePanel.vue";
@@ -114,36 +115,20 @@ function slotRef(key: string) {
   return fn;
 }
 
-/** True when a panel sits directly under the viewport and would be pushed by it. */
-function isBelowViewport(tab: TabId, rect: { left: number; top: number; width: number; height: number }): boolean {
-  const viewportKey = slotOf("viewport");
-  if (!viewportKey || tab === "viewport") return false;
-  const viewport = slotRects[viewportKey];
-  if (!viewport) return false;
-  const overlaps = rect.left < viewport.left + viewport.width && rect.left + rect.width > viewport.left;
-  return overlaps && rect.top >= viewport.top + viewport.height - 1;
-}
-
 function panelStyle(tab: TabId) {
   const key = slotOf(tab);
   const rect = key ? slotRects[key] : undefined;
   if (!rect) return { display: "none" };
-  let top = rect.top;
-  let height = rect.height;
-  const extra = isLandscape.value ? icExtra.value : 0;
-  if (extra > 0) {
-    if (tab === "viewport") height += extra;
-    else if (isBelowViewport(tab, rect)) {
-      top += extra;
-      height = Math.max(0, height - extra);
-    }
-  }
-  return { left: `${rect.left}px`, top: `${top}px`, width: `${rect.width}px`, height: `${height}px` };
+  // The viewport panel grows into the composer; its neighboring group below is
+  // pushed by applyComposerPush(), so that group's slot/tab strip move with it.
+  const height = rect.height + (tab === "viewport" ? icExtra.value : 0);
+  return { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${height}px` };
 }
 
 watch(
   [panels, isLandscape, editingLayout],
   () => {
+    resetComposerPush();
     void nextTick(measureSlots);
     void nextTick(growICInput);
   },
@@ -180,6 +165,8 @@ const layoutVars = computed(() => {
     "--aspect": settings.widescreen ? `${16 / 9}` : `${4 / 3}`,
     // The composer grows downward; portrait reserves that space in its viewport row.
     "--ic-extra": `${icExtra.value}px`,
+    // Ctrl+wheel over the IC view scales the courtroom chat text, not the input.
+    "--ic-text-scale": String(uiScaleFor("ic")),
   };
   if (portraitViewport()) vars["--viewport-height"] = `${portraitViewport() * 100}dvh`;
   return vars;
@@ -206,6 +193,51 @@ const setICInput = (el: unknown) => {
 };
 provide(focusICInput, () => icInput?.focus());
 
+let pushedGroup: HTMLElement | null = null;
+let pushedViewportGroup: HTMLElement | null = null;
+let viewportGroupBaseHeight = 0;
+
+/** Drops the temporary group constraints before a new layout measurement. */
+function resetComposerPush() {
+  if (pushedGroup) pushedGroup.style.marginTop = "";
+  if (pushedViewportGroup) pushedViewportGroup.style.minHeight = "";
+  pushedGroup = null;
+  pushedViewportGroup = null;
+  viewportGroupBaseHeight = 0;
+}
+
+/**
+ * Pushes the first group below the viewport down by the composer's extra
+ * height. Moving the group (not just its panel) keeps its tab strip, slot and
+ * all panel contents aligned; flexbox shrinks that group to make room. The
+ * viewport group keeps its base height so the stage doesn't shrink too.
+ */
+function applyComposerPush() {
+  const viewportKey = slotOf("viewport");
+  const viewportSlot = viewportKey ? slotEls.get(viewportKey) : undefined;
+  const viewportGroup = viewportSlot?.closest<HTMLElement>(".group");
+  // Only a column has a meaningful group below; a row's next item is beside it.
+  const parent = viewportGroup?.parentElement;
+  let target: HTMLElement | null = null;
+  if (parent?.classList.contains("column")) {
+    let sibling = viewportGroup!.nextElementSibling;
+    while (sibling instanceof HTMLElement && !sibling.hasAttribute("data-split-item")) sibling = sibling.nextElementSibling;
+    if (sibling instanceof HTMLElement) target = sibling;
+  }
+  const pushing = isLandscape.value && icExtra.value > 0 && !!target;
+  if (!pushing) {
+    resetComposerPush();
+    return;
+  }
+  if (pushedGroup && pushedGroup !== target) pushedGroup.style.marginTop = "";
+  if (pushedViewportGroup && pushedViewportGroup !== viewportGroup) pushedViewportGroup.style.minHeight = "";
+  if (!viewportGroupBaseHeight) viewportGroupBaseHeight = viewportGroup!.getBoundingClientRect().height;
+  viewportGroup!.style.minHeight = `${viewportGroupBaseHeight}px`;
+  target!.style.marginTop = `${icExtra.value}px`;
+  pushedGroup = target;
+  pushedViewportGroup = viewportGroup!;
+}
+
 /**
  * Grow the IC composer like Discord: one line at rest, taller for wrapped or
  * multi-line text, then scroll once it reaches the CSS max-height.
@@ -213,7 +245,11 @@ provide(focusICInput, () => icInput?.focus());
 function growICInput() {
   const input = icInput;
   // A hidden tab panel has no layout; focus or showing the viewport grows it.
-  if (!input || !input.offsetParent) return;
+  if (!input || !input.offsetParent) {
+    icExtra.value = 0;
+    applyComposerPush();
+    return;
+  }
   const max = Number.parseFloat(getComputedStyle(input).maxHeight);
   const limit = Number.isFinite(max) && max > 0 ? max : Math.min(320, window.innerHeight * 0.4);
   input.style.height = "auto";
@@ -221,6 +257,8 @@ function growICInput() {
   input.style.overflowY = input.scrollHeight > limit ? "auto" : "hidden";
   const min = Number.parseFloat(getComputedStyle(input).minHeight);
   icExtra.value = Number.isFinite(min) && min > 0 ? Math.max(0, Math.round(input.offsetHeight - min)) : 0;
+  applyComposerPush();
+  void nextTick(measureSlots);
 }
 
 /** Enter sends like the old single-line input; Shift+Enter inserts a newline. */
@@ -231,6 +269,8 @@ function onICKeydown(event: KeyboardEvent) {
 }
 
 const resizeICInput = (): void => {
+  // The group's base height changes with the window; recapture it after layout.
+  resetComposerPush();
   void nextTick(growICInput);
 };
 watch(
@@ -239,12 +279,17 @@ watch(
 );
 watch(
   () => uiScaleFor("ic"),
-  () => void nextTick(growICInput),
+  () => {
+    if (slotOf("viewport")) void nextTick(resizeChatbox);
+  },
 );
 watch(
   () => slotOf("viewport"),
   (slot) => {
-    if (slot) void nextTick(growICInput);
+    if (slot) {
+      void nextTick(growICInput);
+      void nextTick(resizeChatbox);
+    }
   },
 );
 
@@ -332,7 +377,7 @@ onUnmounted(() => {
             <PenaltyBars />
           </div>
         </div>
-        <form class="ic-input" data-ui-scale="ic" :style="uiScaleStyle('ic')" @submit.prevent="sendMessage">
+        <form class="ic-input" @submit.prevent="sendMessage">
           <button
             v-if="presenting"
             type="button"

@@ -9,8 +9,15 @@ export function resizeChatbox() {
   const trackstatusBox = els.trackStatus;
 
   const gameHeight = els.background.offsetHeight;
+  // Ctrl+wheel over the IC view changes this CSS variable; the chatbox text
+  // follows it, while the input composer keeps its normal size.
+  const textScale = Number.parseFloat(
+    getComputedStyle(chatContainerBox).getPropertyValue("--ic-text-scale"),
+  );
+  const scale = Number.isFinite(textScale) && textScale > 0 ? textScale : 1;
+  const chatFont = (gameHeight * 0.0521 * scale).toFixed(1);
 
-  chatContainerBox.style.fontSize = `${(gameHeight * 0.0521).toFixed(1)}px`;
+  chatContainerBox.style.fontSize = `${chatFont}px`;
   clockBox.style.fontSize = `${(gameHeight * 0.0521).toFixed(1)}px`;
   trackstatusBox.style.fontSize = `${(gameHeight * 0.0521).toFixed(1)}px`;
 

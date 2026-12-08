@@ -516,7 +516,7 @@ onBeforeUnmount(() => {
         </div>
         <p class="muted">
           Hold Ctrl (or Cmd) and scroll over a panel to make its text and controls bigger or smaller. Each panel keeps
-          its own size, and the IC message bar has one of its own.
+          its own size, and the IC chat text has one of its own.
         </p>
       </div>
       <label v-if="settings.widescreen" class="field narrow">
