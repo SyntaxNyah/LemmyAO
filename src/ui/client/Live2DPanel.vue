@@ -105,6 +105,8 @@ const clampOffset = (value: number) => Math.min(100, Math.max(-100, Math.round(v
 const pointers = new Map<number, { x: number; y: number }>();
 let panPointer: number | null = null;
 let pinch: { distance: number; zoom: number } | null = null;
+/** Fractional drag position: tiny pointer moves accumulate instead of rounding away. */
+let dragOffset: { x: number; y: number } | null = null;
 /** Pins the preview transform: drag, wheel, pinch, sliders and reset do nothing. */
 const locked = ref(false);
 
@@ -129,6 +131,7 @@ function startPointer(event: PointerEvent) {
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (pointers.size === 1) {
     panPointer = event.pointerId;
+    dragOffset = { ...draft.pair.offset };
     holdOffsetPreview();
   } else {
     panPointer = null;
@@ -156,14 +159,20 @@ function movePointer(event: PointerEvent) {
   if (!rect || !rect.width || !rect.height) return;
   const dx = ((event.clientX - previous.x) / rect.width) * 100;
   const dy = ((event.clientY - previous.y) / rect.height) * 100;
-  setPreviewOffset(draft.pair.offset.x + dx, draft.pair.offset.y + dy);
+  const base = dragOffset ?? draft.pair.offset;
+  const next = { x: Math.min(100, Math.max(-100, base.x + dx)), y: Math.min(100, Math.max(-100, base.y + dy)) };
+  dragOffset = next;
+  setPreviewOffset(next.x, next.y);
 }
 
 function endPointer(event: PointerEvent) {
   pointers.delete(event.pointerId);
   if (pointers.size < 2) pinch = null;
   if (pointers.size === 1) panPointer = [...pointers.keys()][0] ?? null;
-  if (!pointers.size) panPointer = null;
+  if (!pointers.size) {
+    panPointer = null;
+    dragOffset = null;
+  }
 }
 
 function setPreviewOffset(x: number, y: number) {

@@ -606,7 +606,8 @@ describe("spine costumes", () => {
 
     await page.mouse.move(cx, cy);
     await page.mouse.down();
-    await page.mouse.move(cx, cy - 60, { steps: 6 });
+    // Many sub-percent steps: these must accumulate instead of rounding away.
+    await page.mouse.move(cx, cy - 30, { steps: 60 });
     await page.waitForFunction(() => Number((document.querySelector("[data-live2d-preview]") as HTMLElement).dataset.live2dPreviewY) < 0);
     const dragged = await previewState();
     await page.mouse.up();
