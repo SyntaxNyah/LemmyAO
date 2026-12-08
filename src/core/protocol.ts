@@ -145,7 +145,7 @@ export function coreHandlers(conn: Connection): CoreHandlers {
       state.server.features = [...p.features];
       // ARUP returning means no multi-room hubs remain server-wide; drop a
       // stale collapsed hub view even before the follow-up FA arrives.
-      if (p.features.includes("arup") && state.areaView.some(isHubEntry)) {
+      if (!state.topologyReady && p.features.includes("arup") && state.areaView.some(isHubEntry)) {
         // Do not copy a temporary browse FA (back entry first) over the view;
         // the follow-up FA will restore the real list.
         if (state.areas[0]?.name !== HUB_BACK_ENTRY) {
@@ -197,6 +197,7 @@ export function coreHandlers(conn: Connection): CoreHandlers {
       state.music = [];
       state.learnedHubRooms = {};
       state.pendingHubExpand = null;
+      state.topologyReady = false;
       appendAreasAndMusic(p.music_list.map((m) => m.name));
       // SM carries the full global area list, including rooms hidden inside
       // collapsed hub entries. Keep it before FA replaces the live view.
@@ -211,6 +212,7 @@ export function coreHandlers(conn: Connection): CoreHandlers {
         state.music = [];
         state.learnedHubRooms = {};
         state.pendingHubExpand = null;
+        state.topologyReady = false;
       }
       appendAreasAndMusic(p.entries.map((e) => e.name));
       state.masterAreas = state.areas.map((area) => ({ ...area }));
@@ -231,7 +233,7 @@ export function coreHandlers(conn: Connection): CoreHandlers {
         const hubId = state.pendingHubExpand;
         if (hubId !== null) {
           state.learnedHubRooms[hubId] = names.slice(1);
-          mergeLearnedHubRooms(hubId, names.slice(1));
+          if (!state.topologyReady) mergeLearnedHubRooms(hubId, names.slice(1));
           state.pendingHubExpand = null;
           conn.server.send.MC({ name: HUB_BACK_ENTRY, char_id: state.self.charId });
         }
@@ -249,6 +251,10 @@ export function coreHandlers(conn: Connection): CoreHandlers {
       }
 
       state.areas = p.areas.map(newArea);
+
+      // TP already supplied the authoritative master/view; this FA is only
+      // the per-client presentation (expanded inside a hub, or a browse list).
+      if (state.topologyReady) return;
 
       const hasHub = names.some(isHubEntry);
       const treeMode = state.areaView.some(isHubEntry);

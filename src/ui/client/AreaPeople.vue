@@ -87,12 +87,24 @@ const oocName = (p: Player) => (p.name && p.name !== displayName(p) ? p.name : "
   flex-wrap: wrap;
   gap: 2px 8px;
   min-width: 0;
+  margin-left: auto;
+  justify-content: flex-end;
+  text-align: right;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
 
-.uid,
+.uid {
+  min-width: 0;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .ipid {
   min-width: 0;
+  font-size: 10px;
+  opacity: 0.9;
   overflow-wrap: anywhere;
   user-select: text;
 }

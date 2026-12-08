@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, watch } from "vue";
 import { state } from "../../core/state";
 import { changeAreaByName } from "../../core/commands";
 import { settings, setSetting } from "../../core/settings";
@@ -10,6 +10,7 @@ import {
   type AreaLeaf,
   type AreaNode,
 } from "../../core/areaTree";
+import { collapsedPeople, expandedHubs } from "./areaUiState";
 import AreaPeople from "./AreaPeople.vue";
 
 const favourites = computed(() => new Set(settings.favouriteAreas));
@@ -30,6 +31,7 @@ const tree = computed<AreaNode[]>(() =>
     current: state.areas,
     players: Object.values(state.players),
     learned: state.learnedHubRooms,
+    exactHubs: state.topologyReady ? state.learnedHubRooms : undefined,
   }),
 );
 
@@ -46,12 +48,20 @@ const rows = computed(() =>
     .map((row) => row.node),
 );
 
-const expanded = ref(new Set<number>());
-const isExpanded = (hub: AreaHub) => expanded.value.has(hub.hub.id);
+const isExpanded = (hub: AreaHub) => expandedHubs.value.has(hub.hub.id);
 const requestedRooms = new Set<number>();
 // Hubs auto-opened because we are standing in them. Kept separate so manually
 // collapsing the current hub is not undone by the next roster update.
 const autoExpanded = new Set<number>();
+// User lists default to open; a busy area can be collapsed with one tap.
+const isPeopleOpen = (leaf: AreaLeaf) =>
+  leaf.players.length > 0 && !collapsedPeople.value.has(leaf.key);
+function togglePeople(leaf: AreaLeaf) {
+  const next = new Set(collapsedPeople.value);
+  if (next.has(leaf.key)) next.delete(leaf.key);
+  else next.add(leaf.key);
+  collapsedPeople.value = next;
+}
 
 function requestHubRooms(hub: AreaHub) {
   if (state.pendingHubExpand !== null || requestedRooms.has(hub.hub.id)) return;
@@ -66,14 +76,14 @@ function requestHubRooms(hub: AreaHub) {
 }
 
 function toggleHub(hub: AreaHub) {
-  const next = new Set(expanded.value);
+  const next = new Set(expandedHubs.value);
   if (next.has(hub.hub.id)) {
     next.delete(hub.hub.id);
   } else {
     next.add(hub.hub.id);
     if (!hub.rooms.length) requestHubRooms(hub);
   }
-  expanded.value = next;
+  expandedHubs.value = next;
 }
 
 /** Auto-open the hub we are standing in (and fetch its rooms if ambiguous). */
@@ -89,7 +99,7 @@ watch(
   (ids) => {
     for (const id of [...autoExpanded]) if (!ids.includes(id)) autoExpanded.delete(id);
     if (!ids.length) return;
-    const next = new Set(expanded.value);
+    const next = new Set(expandedHubs.value);
     const newlyAutoExpanded: number[] = [];
     for (const id of ids) {
       if (autoExpanded.has(id)) continue;
@@ -97,7 +107,7 @@ watch(
       next.add(id);
       newlyAutoExpanded.push(id);
     }
-    expanded.value = next;
+    expandedHubs.value = next;
     for (const node of tree.value) {
       if (
         node.kind === "hub" &&
@@ -118,7 +128,10 @@ watch(
   (status) => {
     requestedRooms.clear();
     autoExpanded.clear();
-    if (status !== "joined") expanded.value = new Set();
+    if (status !== "joined") {
+      expandedHubs.value = new Set();
+      collapsedPeople.value = new Set();
+    }
   },
 );
 
@@ -189,7 +202,15 @@ const lockLabel = (lock: string) => (lock.toUpperCase() === "SPECTATABLE" ? "Spe
               <span v-if="here(node)" class="here">You are here</span>
             </button>
           </div>
-          <AreaPeople :players="node.players" />
+          <button
+            v-if="node.players.length"
+            class="people-toggle"
+            :aria-expanded="isPeopleOpen(node)"
+            @click="togglePeople(node)"
+          >
+            {{ isPeopleOpen(node) ? "Hide players" : "Show players" }}
+          </button>
+          <AreaPeople v-if="isPeopleOpen(node)" :players="node.players" />
         </template>
 
         <template v-else>
@@ -258,7 +279,15 @@ const lockLabel = (lock: string) => (lock.toUpperCase() === "SPECTATABLE" ? "Spe
                   <span v-if="here(room)" class="here">You are here</span>
                 </button>
               </div>
-              <AreaPeople :players="room.players" />
+              <button
+                v-if="room.players.length"
+                class="people-toggle"
+                :aria-expanded="isPeopleOpen(room)"
+                @click="togglePeople(room)"
+              >
+                {{ isPeopleOpen(room) ? "Hide players" : "Show players" }}
+              </button>
+              <AreaPeople v-if="isPeopleOpen(room)" :players="room.players" />
             </li>
             <li v-if="!node.rooms.length" class="empty-rooms" role="none">
               {{
@@ -461,6 +490,30 @@ ul {
   margin-left: auto;
 }
 
+.people-toggle {
+  display: block;
+  width: fit-content;
+  min-height: 32px;
+  margin: 2px 2px 2px auto;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.people-toggle:hover {
+  color: var(--text);
+}
+
+.people-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .rooms {
   margin-left: 22px;
   padding-left: 10px;
@@ -494,6 +547,10 @@ ul {
 
   .players {
     font-size: 12px;
+  }
+
+  .people-toggle {
+    min-height: 44px;
   }
 }
 </style>

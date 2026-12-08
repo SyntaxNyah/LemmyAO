@@ -133,6 +133,34 @@ describe("buildAreaTree", () => {
     expect(two.players.map((p) => p.id)).toEqual([3, 4]);
   });
 
+  test("exact TP membership handles non-contiguous global rooms", () => {
+    const master = [area("Lobby"), area("Root"), area("Extra"), area("RP Room")];
+    const view = ["Lobby", hubEntry(3, "Corner"), "Extra"];
+    const tree = buildAreaTree({
+      master,
+      view,
+      current: master,
+      players: [player(1, 1), player(2, 2), player(3, 3)],
+      exactHubs: { 3: ["Root", "RP Room"] },
+    });
+
+    expect(tree.map((node) => node.kind)).toEqual(["area", "hub", "area"]);
+    const hub = tree[1];
+    if (hub.kind !== "hub") throw new Error("expected a hub");
+    expect(hub.rooms.map((room) => [room.area.name, room.index])).toEqual([
+      ["Root", 1],
+      ["RP Room", 3],
+    ]);
+    expect(hub.players.map((p) => p.id)).toEqual([1, 3]);
+
+    // Extra sits between the hub's rooms globally; it must still map to index
+    // 2 and keep its player rather than being swallowed by the hub.
+    const extra = tree[2];
+    if (extra.kind !== "area") throw new Error("expected Extra");
+    expect(extra.index).toBe(2);
+    expect(extra.players.map((p) => p.id)).toEqual([2]);
+  });
+
   test("works without an SM master, leaving rooms to be learned", () => {
     const tree = buildAreaTree({
       master: [],

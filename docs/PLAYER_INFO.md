@@ -34,15 +34,20 @@ indexes into the **global** list, not the per-client view.
 
 `src/core/areaTree.ts` rebuilds the tree from:
 
-- `state.masterAreas` — the full SM/EM list, including hidden rooms;
+- `state.masterAreas` — the full global list, including hidden rooms;
 - `state.areaView` — the last collapsed/non-browse FA view;
+- `state.learnedHubRooms` — hub rooms from `TP` or a browse response;
 - `state.players` — grouped by `player.area` against the global list.
 
-A single hub between normal anchors is inferred by walking the master list in
-step with the collapsed view. Adjacent unlearned hubs are left empty rather
-than guessing their boundary; expanding one sends the server's browse click,
-learns `["◀ Back to the area list", ...rooms]`, then immediately sends the back
-click and caches the room names in `state.learnedHubRooms`.
+When Nyathena sends the `TP` topology snapshot (see `TOPOLOGY.md`), it is
+authoritative: exact hub membership is used, including non-contiguous rooms,
+and later `FA` views never overwrite the master/collapsed view.
+
+Without `TP`, a single hub between normal anchors is inferred by walking the
+master list in step with the collapsed view. Adjacent unlearned hubs are left
+empty rather than guessing their boundary; expanding one sends the server's
+browse click, learns `["◀ Back to the area list", ...rooms]`, then immediately
+sends the back click and caches the room names in `state.learnedHubRooms`.
 
 Clicking a room sends `MC` with the room name. The server matches area names
 globally, so the tree never has to keep the temporary browse FA list open.
@@ -51,9 +56,12 @@ globally, so the tree never has to keep the temporary browse FA list open.
 
 - The panel remains the normal scrollable panel; no fixed width or horizontal
   overflow.
-- Area/hub rows are at least 48px tall; star buttons are 44px wide on screens
-  up to 700px.
-- Hub names and player rows wrap (`overflow-wrap: anywhere`), and IPIDs are
+- Area/hub rows are at least 48px tall; star buttons and other touch controls
+  use 44px targets on narrow or coarse-pointer screens.
+- UID/IPID text is small and right-aligned; IPIDs are one point smaller and
   selectable so moderators can copy them from a phone.
-- User rows stack their IDs onto a second line on narrow screens.
+- Each non-empty area/room has a `Hide players` / `Show players` toggle, so a
+  busy area can be collapsed during a raid.
+- Hub names and player rows wrap (`overflow-wrap: anywhere`); user IDs stack
+  their IDs onto a second line on narrow screens.
 - Hub expansion is a local button tap, not a hover or double-click-only action.

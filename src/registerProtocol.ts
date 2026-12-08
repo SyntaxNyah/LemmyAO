@@ -65,6 +65,7 @@ import {
 import { registerVoiceCodecs } from "./voice/vsPackets";
 import { applyGroupPair, registerGroupPairCodec } from "./groupPair";
 import { applyPlayerInfo, registerPlayerInfoCodec, type PlayerInfo } from "./playerInfo";
+import { applyTopology, registerTopologyCodec, type Topology } from "./topology";
 
 // ---------------------------------------------------------------------
 // Client -> server handlers (replay-mode synthesis only).
@@ -106,6 +107,7 @@ export function registerProtocol(
   registerVoiceCodecs();
   registerGroupPairCodec();
   registerPlayerInfoCodec();
+  registerTopologyCodec();
 
   // ---- server -> client ----
   on("ARUP");
@@ -155,6 +157,7 @@ export function registerProtocol(
   server.onCustom("VS_SPEAK", applyVoicePeerSpeak);
   server.onCustom("GP", applyGroupPair);
   server.onCustom<PlayerInfo>("PI", applyPlayerInfo);
+  server.onCustom<Topology>("TP", applyTopology);
   on("ZZ");
 
   // ---- client -> server (replay-mode synthesis) ----

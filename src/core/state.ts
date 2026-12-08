@@ -136,6 +136,11 @@ export interface State {
   learnedHubRooms: Record<number, string[]>;
   /** Hub id whose browse request is in flight, or null. */
   pendingHubExpand: number | null;
+  /**
+   * A TP topology snapshot is authoritative for the tree. While true, FA/FL
+   * must not overwrite masterAreas/areaView with per-client inference.
+   */
+  topologyReady: boolean;
   music: string[];
   characters: CharacterEntry[];
   evidence: Evidence[];
@@ -199,6 +204,7 @@ export function initialState(assetHost = ""): State {
     areaView: [],
     learnedHubRooms: {},
     pendingHubExpand: null,
+    topologyReady: false,
     music: [],
     characters: [],
     evidence: [],

@@ -212,6 +212,30 @@ describe("areas and music", () => {
       "Court",
     ]);
   });
+
+  test("TP master/view survive later FA views", () => {
+    const hub = "🌍[H3] Corner ▸ double-click to see its rooms";
+    state.topologyReady = true;
+    state.masterAreas = ["Lobby", "Hub Root", "RP Room", "Court"].map((name) => ({
+      name,
+      players: 0,
+      status: "IDLE",
+      caseManager: "",
+      lock: "FREE",
+    }));
+    state.areaView = ["Lobby", hub, "Court"];
+
+    receive("FA#Lobby#Hub Root#RP Room#Court#%");
+
+    expect(state.areas.map((a) => a.name)).toEqual(["Lobby", "Hub Root", "RP Room", "Court"]);
+    expect(state.masterAreas.map((a) => a.name)).toEqual([
+      "Lobby",
+      "Hub Root",
+      "RP Room",
+      "Court",
+    ]);
+    expect(state.areaView).toEqual(["Lobby", hub, "Court"]);
+  });
 });
 
 describe("characters", () => {

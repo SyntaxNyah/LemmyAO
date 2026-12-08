@@ -79,7 +79,22 @@ export interface AreaTreeInput {
   players: Player[];
   /** Hub rooms learned through a browse request, keyed by hub id. */
   learned?: Record<number, string[]>;
+  /**
+   * Exact hub membership from a TP snapshot. When present, rooms are located
+   * by name anywhere in the master list instead of being inferred from
+   * adjacency (hub rooms are not guaranteed to be contiguous globally).
+   */
+  exactHubs?: Record<number, string[]>;
 }
+
+/** An area with no ARUP data yet, used for topology-only lists. */
+export const emptyArea = (name: string): Area => ({
+  name,
+  players: 0,
+  status: "IDLE",
+  caseManager: "",
+  lock: "FREE",
+});
 
 const leaf = (area: Area, index: number, players: Player[]): AreaLeaf => ({
   kind: "area",
@@ -104,7 +119,7 @@ export function buildAreaTree(input: AreaTreeInput): AreaNode[] {
   // as master, drop the presentation-only entries so they cannot become fake
   // rooms.
   const master = input.master.filter((area) => !isHubEntry(area.name) && !isHubBackEntry(area.name));
-  const { view, players, learned = {} } = input;
+  const { view, players, learned = {}, exactHubs } = input;
   // A browse FA can be the only list available on a server that did not send
   // SM; keep the back control out of the tree.
   const current = input.current.filter((area) => !isHubBackEntry(area.name));
@@ -118,6 +133,38 @@ export function buildAreaTree(input: AreaTreeInput): AreaNode[] {
 
   const names = view.length ? view : current.map((area) => area.name);
   const hasHubs = names.some(isHubEntry);
+
+  // TP gives exact membership. Hub rooms are not guaranteed to be contiguous
+  // in the global area list, so locate every room by name rather than using
+  // the adjacency walk below.
+  if (exactHubs) {
+    const indexByName = new Map(master.map((area, index) => [area.name, index]));
+    const exactLeaf = (name: string): AreaLeaf => {
+      const index = indexByName.get(name);
+      // Prefer the live FA object for status/CM/lock; TP only supplies names.
+      const live = current.find((area) => area.name === name);
+      const area = live ?? (index !== undefined ? master[index] : emptyArea(name));
+      return leaf(area, index ?? -1, index === undefined ? [] : (byIndex.get(index) ?? []));
+    };
+    const nodes: AreaNode[] = [];
+    for (const name of names) {
+      const hub = parseHubEntry(name);
+      if (!hub) {
+        nodes.push(exactLeaf(name));
+        continue;
+      }
+      const rooms = (exactHubs[hub.id] ?? []).map(exactLeaf);
+      nodes.push({
+        kind: "hub",
+        key: `hub:${hub.id}`,
+        hub,
+        rooms,
+        indexes: rooms.map((room) => room.index).filter((index) => index >= 0),
+        players: rooms.flatMap((room) => room.players),
+      });
+    }
+    return nodes;
+  }
 
   if (!hasHubs) {
     // Flat server: use the live FA list so renames and area changes show up.

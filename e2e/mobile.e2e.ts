@@ -90,6 +90,16 @@ describe("phone", () => {
       els.map((el) => el.getBoundingClientRect().width),
     );
     for (const width of stars) expect(width).toBeGreaterThanOrEqual(44);
+
+    const peopleToggle = await page.$(".areas .people-toggle");
+    if (peopleToggle) {
+      const height = await peopleToggle.evaluate((el) => el.getBoundingClientRect().height);
+      expect(height).toBeGreaterThanOrEqual(44);
+      const before = await page.$$eval(".areas .person", (els) => els.length);
+      await peopleToggle.click();
+      const after = await page.$$eval(".areas .person", (els) => els.length);
+      expect(after).toBeLessThan(before);
+    }
   });
 
   test("text fields are at least 16px on touch screens, so iOS doesn't zoom into them", async () => {
