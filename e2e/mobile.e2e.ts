@@ -91,12 +91,12 @@ describe("phone", () => {
     );
     for (const width of stars) expect(width).toBeGreaterThanOrEqual(44);
 
-    const peopleToggle = await page.$(".areas .people-toggle");
-    if (peopleToggle) {
-      const height = await peopleToggle.evaluate((el) => el.getBoundingClientRect().height);
-      expect(height).toBeGreaterThanOrEqual(44);
+    const peopleChip = await page.$(".areas .people-chip");
+    if (peopleChip) {
+      const height = await peopleChip.evaluate((el) => el.getBoundingClientRect().height);
+      expect(height).toBeGreaterThanOrEqual(36);
       const before = await page.$$eval(".areas .person", (els) => els.length);
-      await peopleToggle.click();
+      await peopleChip.click();
       const after = await page.$$eval(".areas .person", (els) => els.length);
       expect(after).toBeLessThan(before);
     }

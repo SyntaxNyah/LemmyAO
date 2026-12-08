@@ -61,9 +61,9 @@ globally, so the tree never has to keep the temporary browse FA list open.
 - Character names are right-aligned above/next to the ID column; long IPIDs are
   visually shortened (full value in the tooltip) rather than using a smaller
   font.
-- Pair/Unpair and moderator Kick/Ban actions sit on the left of each user row.
-- Each non-empty area/room has a `Hide players` / `Show players` toggle, so a
-  busy area can be collapsed during a raid.
+- Pair/Unpair and moderator Kick/Ban actions sit on the right of each user row.
+- The player-count chip inside the area card is the collapse control; hiding
+  players removes the rows entirely instead of leaving a button gap below.
 - Hub names and player rows wrap (`overflow-wrap: anywhere`); user IDs stack
   their IDs onto a second line on narrow screens.
 - Hub expansion is a local button tap, not a hover or double-click-only action.

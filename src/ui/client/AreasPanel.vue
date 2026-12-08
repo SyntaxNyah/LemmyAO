@@ -176,40 +176,45 @@ const lockLabel = (lock: string) => (lock.toUpperCase() === "SPECTATABLE" ? "Spe
             >
               ★
             </button>
-            <button
-              class="area"
-              role="treeitem"
-              :aria-selected="here(node)"
-              :aria-current="here(node) ? 'location' : undefined"
-              @click="!here(node) && changeAreaByName(node.area.name)"
-            >
-              <span class="top">
-                <span class="name">{{ node.area.name }}</span>
-                <span class="players" :title="`${node.players.length} players`">👥 {{ node.players.length }}</span>
-              </span>
-              <span v-if="!hubMode" class="meta">
-                <span class="status" :class="status(node.area.status).tone">
-                  {{ status(node.area.status).label }}
+            <div class="area-wrap">
+              <button
+                class="area"
+                :class="{ 'has-people': node.players.length }"
+                role="treeitem"
+                :aria-selected="here(node)"
+                :aria-current="here(node) ? 'location' : undefined"
+                @click="!here(node) && changeAreaByName(node.area.name)"
+              >
+                <span class="top">
+                  <span class="name">{{ node.area.name }}</span>
                 </span>
-                <span
-                  v-if="node.area.caseManager && node.area.caseManager.toUpperCase() !== 'FREE'"
-                  class="cm"
-                >
-                  CM: {{ node.area.caseManager }}
+                <span v-if="!hubMode" class="meta">
+                  <span class="status" :class="status(node.area.status).tone">
+                    {{ status(node.area.status).label }}
+                  </span>
+                  <span
+                    v-if="node.area.caseManager && node.area.caseManager.toUpperCase() !== 'FREE'"
+                    class="cm"
+                  >
+                    CM: {{ node.area.caseManager }}
+                  </span>
+                  <span v-if="locked(node.area.lock)" class="lock">{{ lockLabel(node.area.lock) }}</span>
                 </span>
-                <span v-if="locked(node.area.lock)" class="lock">{{ lockLabel(node.area.lock) }}</span>
-              </span>
-              <span v-if="here(node)" class="here">You are here</span>
-            </button>
+                <span v-if="here(node)" class="here">You are here</span>
+              </button>
+              <button
+                v-if="node.players.length"
+                class="people-chip"
+                :aria-expanded="isPeopleOpen(node)"
+                :aria-label="isPeopleOpen(node) ? 'Hide players' : 'Show players'"
+                :title="isPeopleOpen(node) ? 'Hide players' : 'Show players'"
+                @click="togglePeople(node)"
+              >
+                <span class="players">👥 {{ node.players.length }}</span>
+                <span class="chip-chevron" aria-hidden="true">{{ isPeopleOpen(node) ? "▾" : "▸" }}</span>
+              </button>
+            </div>
           </div>
-          <button
-            v-if="node.players.length"
-            class="people-toggle"
-            :aria-expanded="isPeopleOpen(node)"
-            @click="togglePeople(node)"
-          >
-            {{ isPeopleOpen(node) ? "Hide players" : "Show players" }}
-          </button>
           <AreaPeople v-if="isPeopleOpen(node)" :players="node.players" />
         </template>
 
@@ -263,30 +268,35 @@ const lockLabel = (lock: string) => (lock.toUpperCase() === "SPECTATABLE" ? "Spe
                 >
                   ★
                 </button>
-                <button
-                  class="area"
-                  role="treeitem"
-                  :aria-selected="here(room)"
-                  :aria-current="here(room) ? 'location' : undefined"
-                  @click="!here(room) && changeAreaByName(room.area.name)"
-                >
-                  <span class="top">
-                    <span class="name">{{ room.area.name }}</span>
-                    <span class="players" :title="`${room.players.length} players`">
-                      👥 {{ room.players.length }}
+                <div class="area-wrap">
+                  <button
+                    class="area"
+                    :class="{ 'has-people': room.players.length }"
+                    role="treeitem"
+                    :aria-selected="here(room)"
+                    :aria-current="here(room) ? 'location' : undefined"
+                    @click="!here(room) && changeAreaByName(room.area.name)"
+                  >
+                    <span class="top">
+                      <span class="name">{{ room.area.name }}</span>
                     </span>
-                  </span>
-                  <span v-if="here(room)" class="here">You are here</span>
-                </button>
+                    <span v-if="here(room)" class="here">You are here</span>
+                  </button>
+                  <button
+                    v-if="room.players.length"
+                    class="people-chip"
+                    :aria-expanded="isPeopleOpen(room)"
+                    :aria-label="isPeopleOpen(room) ? 'Hide players' : 'Show players'"
+                    :title="isPeopleOpen(room) ? 'Hide players' : 'Show players'"
+                    @click="togglePeople(room)"
+                  >
+                    <span class="players">👥 {{ room.players.length }}</span>
+                    <span class="chip-chevron" aria-hidden="true">{{
+                      isPeopleOpen(room) ? "▾" : "▸"
+                    }}</span>
+                  </button>
+                </div>
               </div>
-              <button
-                v-if="room.players.length"
-                class="people-toggle"
-                :aria-expanded="isPeopleOpen(room)"
-                @click="togglePeople(room)"
-              >
-                {{ isPeopleOpen(room) ? "Hide players" : "Show players" }}
-              </button>
               <AreaPeople v-if="isPeopleOpen(room)" :players="room.players" />
             </li>
             <li v-if="!node.rooms.length" class="empty-rooms" role="none">
@@ -336,6 +346,13 @@ ul {
   align-items: stretch;
   gap: 4px;
   min-width: 0;
+}
+
+.area-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
 }
 
 .star {
@@ -390,6 +407,10 @@ ul {
   border-color: var(--accent);
   box-shadow: inset 3px 0 var(--accent);
   cursor: default;
+}
+
+.area.has-people {
+  padding-right: 74px;
 }
 
 .hub {
@@ -490,28 +511,41 @@ ul {
   margin-left: auto;
 }
 
-.people-toggle {
-  display: block;
-  width: fit-content;
-  min-height: 32px;
-  margin: 2px 2px 2px auto;
-  padding: 4px 8px;
-  border: 0;
-  background: none;
+.people-chip {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
   color: var(--text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
   touch-action: manipulation;
 }
 
-.people-toggle:hover {
+.people-chip:hover {
+  background: var(--surface-hover);
   color: var(--text);
 }
 
-.people-toggle:focus-visible {
+.people-chip:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+.people-chip .players {
+  font-size: inherit;
+}
+
+.chip-chevron {
+  font-size: 10px;
 }
 
 .rooms {
@@ -549,8 +583,14 @@ ul {
     font-size: 12px;
   }
 
-  .people-toggle {
-    min-height: 44px;
+  .area.has-people {
+    padding-right: 74px;
+  }
+
+  .people-chip {
+    top: 6px;
+    right: 6px;
+    min-height: 36px;
   }
 }
 </style>

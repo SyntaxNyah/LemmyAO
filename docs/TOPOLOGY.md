@@ -45,9 +45,10 @@ fallback still work.
   right.
 - UID/IPID keep the normal row text size. Long IPIDs are shortened with an
   ellipsis (the full value stays in the tooltip) instead of shrinking the font.
-- Pair/Unpair and moderator Kick/Ban actions live on the left of each row.
-- Each non-empty area/room has a `Hide players` / `Show players` toggle, so a
-  busy area can be collapsed during raids without hiding the area itself.
+- Pair/Unpair and moderator Kick/Ban actions sit on the right of each user row.
+- The player-count chip inside each area/room card is the collapse control: tap
+  it to hide/show that area's user rows without leaving an empty button under
+  the card.
 - User lists default open and are separate from hub expansion.
 - On touch/coarse-pointer screens, controls keep 44px targets and rows wrap
   without horizontal scrolling.

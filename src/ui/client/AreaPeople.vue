@@ -45,20 +45,6 @@ function confirmModeration() {
       class="person"
       :class="{ me: p.id === state.server.playerId }"
     >
-      <span class="person-actions">
-        <button
-          v-if="p.id !== state.server.playerId && p.area === state.self.areaId"
-          type="button"
-          class="act"
-          @click="isPaired(p) ? unpair() : pairWith(p.id)"
-        >
-          {{ isPaired(p) ? "Unpair" : "Pair" }}
-        </button>
-        <template v-if="state.self.moderator && p.id !== state.server.playerId">
-          <button type="button" class="act" @click="openModeration(p.id, false)">Kick</button>
-          <button type="button" class="act danger" @click="openModeration(p.id, true)">Ban</button>
-        </template>
-      </span>
       <span class="who">
         <span class="person-name">{{ displayName(p) }}</span>
         <span v-if="oocName(p)" class="person-ooc" :title="`OOC: ${oocName(p)}`">[{{ oocName(p) }}]</span>
@@ -72,6 +58,20 @@ function confirmModeration() {
         >
           IPID {{ displayIpid(p) }}
         </span>
+      </span>
+      <span class="person-actions">
+        <button
+          v-if="p.id !== state.server.playerId && p.area === state.self.areaId"
+          type="button"
+          class="act"
+          @click="isPaired(p) ? unpair() : pairWith(p.id)"
+        >
+          {{ isPaired(p) ? "Unpair" : "Pair" }}
+        </button>
+        <template v-if="state.self.moderator && p.id !== state.server.playerId">
+          <button type="button" class="act" @click="openModeration(p.id, false)">Kick</button>
+          <button type="button" class="act danger" @click="openModeration(p.id, true)">Ban</button>
+        </template>
       </span>
 
       <form
@@ -114,7 +114,7 @@ function confirmModeration() {
 
 .person {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 4px 8px;
   min-width: 0;
@@ -132,6 +132,7 @@ function confirmModeration() {
 .person-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 3px;
   min-width: 0;
 }
@@ -238,7 +239,7 @@ function confirmModeration() {
   }
 
   .person-actions {
-    justify-content: flex-start;
+    justify-content: flex-end;
   }
 
   .who {
