@@ -16,6 +16,7 @@ import { settings } from "./settings";
 import { emit } from "./events";
 import { setAssetHost } from "./assetHost";
 import { loadOwnCharacter, setPosition } from "./character";
+import { HUB_BACK_ENTRY, isHubEntry, parseHubEntry } from "./areaTree";
 
 type S2C = packets.S2COutputs;
 
@@ -33,6 +34,38 @@ const newArea = (name: string): Area => ({
   caseManager: "",
   lock: "FREE",
 });
+
+/**
+ * After a hub browse teaches us its rooms, make sure the global master list
+ * has them. SM normally already does; when a server only sent the collapsed
+ * FA, replace the expander entry with the rooms so global player indexes stay
+ * usable. If a real SM is present but genuinely lacks the rooms (a room added
+ * after joining), leave it alone rather than corrupting the index mapping.
+ */
+function mergeLearnedHubRooms(hubId: number, rooms: string[]) {
+  if (!rooms.length) return;
+  const missing = rooms.some((name) => !state.masterAreas.some((area) => area.name === name));
+  if (!missing) return;
+
+  const existing = new Map(state.masterAreas.map((area) => [area.name, area]));
+  const roomAreas = rooms.map((name) => existing.get(name) ?? newArea(name));
+  const entry = state.areaView.find((name) => parseHubEntry(name)?.id === hubId);
+  const at = entry ? state.masterAreas.findIndex((area) => area.name === entry) : -1;
+
+  if (at >= 0) {
+    state.masterAreas.splice(at, 1, ...roomAreas);
+    return;
+  }
+  if (state.masterAreas.length) return;
+
+  // No SM and no fallback entry: rebuild from the collapsed view if possible.
+  const rebuilt: Area[] = [];
+  for (const name of state.areaView) {
+    if (parseHubEntry(name)?.id === hubId) rebuilt.push(...roomAreas);
+    else rebuilt.push(existing.get(name) ?? newArea(name));
+  }
+  if (rebuilt.length) state.masterAreas = rebuilt;
+}
 
 /**
  * SM/EM carry areas and music in one list: areas first, then music from the
@@ -110,6 +143,15 @@ export function coreHandlers(conn: Connection): CoreHandlers {
 
     FL: (p) => {
       state.server.features = [...p.features];
+      // ARUP returning means no multi-room hubs remain server-wide; drop a
+      // stale collapsed hub view even before the follow-up FA arrives.
+      if (p.features.includes("arup") && state.areaView.some(isHubEntry)) {
+        // Do not copy a temporary browse FA (back entry first) over the view;
+        // the follow-up FA will restore the real list.
+        if (state.areas[0]?.name !== HUB_BACK_ENTRY) {
+          state.areaView = state.areas.map((area) => area.name);
+        }
+      }
       // aolib models FL as server-to-client only, so advertise our own
       // features as a raw frame. JSON servers gate GP on JSON mode instead.
       conn.sendRaw("FL#grouppair#%");
@@ -153,7 +195,13 @@ export function coreHandlers(conn: Connection): CoreHandlers {
     SM: (p) => {
       state.areas = [];
       state.music = [];
+      state.learnedHubRooms = {};
+      state.pendingHubExpand = null;
       appendAreasAndMusic(p.music_list.map((m) => m.name));
+      // SM carries the full global area list, including rooms hidden inside
+      // collapsed hub entries. Keep it before FA replaces the live view.
+      state.masterAreas = state.areas.map((area) => ({ ...area }));
+      state.areaView = state.areas.map((area) => area.name);
       send().RD({});
     },
 
@@ -161,8 +209,12 @@ export function coreHandlers(conn: Connection): CoreHandlers {
       if (p.batch_index === 0) {
         state.areas = [];
         state.music = [];
+        state.learnedHubRooms = {};
+        state.pendingHubExpand = null;
       }
       appendAreasAndMusic(p.entries.map((e) => e.name));
+      state.masterAreas = state.areas.map((area) => ({ ...area }));
+      state.areaView = state.areas.map((area) => area.name);
     },
 
     FM: (p) => {
@@ -170,7 +222,53 @@ export function coreHandlers(conn: Connection): CoreHandlers {
     },
 
     FA: (p) => {
+      const names = p.areas;
+
+      // A hub browse view is temporary: cache its rooms for the tree, then
+      // ask the server to restore the normal list. It must never replace the
+      // root view used to build the tree.
+      if (names[0] === HUB_BACK_ENTRY) {
+        const hubId = state.pendingHubExpand;
+        if (hubId !== null) {
+          state.learnedHubRooms[hubId] = names.slice(1);
+          mergeLearnedHubRooms(hubId, names.slice(1));
+          state.pendingHubExpand = null;
+          conn.server.send.MC({ name: HUB_BACK_ENTRY, char_id: state.self.charId });
+        }
+        state.areas = p.areas.map(newArea);
+        return;
+      }
+
+      // Any normal FA means no browse response is still outstanding.
+      state.pendingHubExpand = null;
+
+      // First FA after SM: state.areas is still the full SM list. Capture it
+      // when the SM handler did not run (some servers only send FA).
+      if (!state.masterAreas.length && state.areas.length) {
+        state.masterAreas = state.areas.map((area) => ({ ...area }));
+      }
+
       state.areas = p.areas.map(newArea);
+
+      const hasHub = names.some(isHubEntry);
+      const treeMode = state.areaView.some(isHubEntry);
+      const arup = state.server.features.includes("arup");
+
+      // While a player stands inside a hub, FA is the expanded flat room
+      // list. Keep the last collapsed view so hub grouping survives.
+      if (hasHub || !treeMode || arup) {
+        state.areaView = names;
+      }
+
+      if (!hasHub && (!treeMode || arup)) {
+        // Flat server, or every multi-room hub is gone: the live FA is the
+        // global list again, so keep names and master in sync (renames too).
+        state.masterAreas = p.areas.map(newArea);
+      } else if (!state.masterAreas.length) {
+        // No SM was available. Use the collapsed FA as a fallback; expanding
+        // a hub learns its rooms through the browse path above.
+        state.masterAreas = p.areas.map(newArea);
+      }
     },
 
     ARUP: (p) => {
@@ -206,7 +304,7 @@ export function coreHandlers(conn: Connection): CoreHandlers {
 
     PR: (p) => {
       if (p.type === PlayerListUpdate.add) {
-        state.players[p.id] = { id: p.id, name: "", charName: "", showName: "", charId: -1, area: 0 };
+        state.players[p.id] = { id: p.id, name: "", charName: "", showName: "", charId: -1, area: 0, ipid: "" };
       } else if (p.type === PlayerListUpdate.remove) {
         delete state.players[p.id];
       }
@@ -219,7 +317,7 @@ export function coreHandlers(conn: Connection): CoreHandlers {
       // AO has no "you moved" packet; our own roster entry is the server's word on where we are.
       if (p.id === state.server.playerId && p.type === PlayerDataType.area_id && player.area !== state.self.areaId) {
         state.self.areaId = player.area;
-        const name = state.areas[player.area]?.name;
+        const name = state.masterAreas[player.area]?.name ?? state.areas[player.area]?.name;
         if (name && state.connection.status === "joined") logNotice(`Moved to ${name}`);
       }
     },

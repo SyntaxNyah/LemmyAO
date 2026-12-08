@@ -22,7 +22,8 @@ const displayName = (p: Player) => {
 };
 // Shown in brackets after the name when it's different, e.g. a desktop client's separate OOC name.
 const oocName = (p: Player) => (p.name && p.name !== displayName(p) ? p.name : "");
-const areaName = (p: Player) => state.areas[p.area]?.name ?? `Area ${p.area}`;
+const areaName = (p: Player) =>
+  state.masterAreas[p.area]?.name ?? state.areas[p.area]?.name ?? `Area ${p.area}`;
 
 // Voice chat reports speakers through a callback; mirror it reactively.
 const speaking = ref(new Set<number>());
@@ -125,7 +126,10 @@ function confirmModeration() {
               <span v-if="speaking.has(p.id)" class="tag talking">Talking</span>
             </span>
             <span class="detail">
-              <span class="id">ID: {{ p.id }}</span>
+              <span class="id">UID: {{ p.id }}</span>
+              <template v-if="state.self.moderator">
+                · <span class="ipid" :title="p.ipid || 'IPID available to moderators'">IPID: {{ p.ipid || "—" }}</span>
+              </template>
               <template v-if="p.charName"> · {{ p.charName }}</template>
               · {{ areaName(p) }}
             </span>
@@ -279,6 +283,11 @@ ul {
 
 .id {
   font-variant-numeric: tabular-nums;
+}
+
+.ipid {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .actions {

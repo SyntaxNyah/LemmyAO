@@ -156,6 +156,62 @@ describe("areas and music", () => {
     expect(state.areas.map((a) => a.name)).toEqual(["One", "Two"]);
     expect(state.music).toEqual(["c.opus"]);
   });
+
+  test("SM keeps hub rooms in the master list while FA collapses them", () => {
+    const hub = "🌍[H3] Corner ▸ double-click to see its rooms";
+    receive("SM#Lobby#Hub Root#RP Room#Court#== Music ==#a.opus#%");
+    receive(`FA#Lobby#${hub}#Court#%`);
+
+    // The live FA view is collapsed, but the global list still has the rooms
+    // so player area IDs continue to resolve.
+    expect(state.areas.map((a) => a.name)).toEqual(["Lobby", hub, "Court"]);
+    expect(state.areaView).toEqual(["Lobby", hub, "Court"]);
+    expect(state.masterAreas.map((a) => a.name)).toEqual([
+      "Lobby",
+      "Hub Root",
+      "RP Room",
+      "Court",
+    ]);
+
+    // Standing inside the hub makes the FA flat; the tree keeps its collapse.
+    receive("FA#Lobby#Hub Root#RP Room#Court#%");
+    expect(state.areaView).toEqual(["Lobby", hub, "Court"]);
+    expect(state.masterAreas.map((a) => a.name)).toContain("RP Room");
+  });
+
+  test("a hub browse response is cached and immediately closed", () => {
+    const hub = "🌍[H3] Corner ▸ double-click to see its rooms";
+    receive("SM#Lobby#Hub Root#RP Room#Court#== Music ==#a.opus#%");
+    receive(`FA#Lobby#${hub}#Court#%`);
+
+    state.pendingHubExpand = 3;
+    outbound.length = 0;
+    receive("FA#◀ Back to the area list#Hub Root#RP Room#%");
+
+    expect(state.learnedHubRooms[3]).toEqual(["Hub Root", "RP Room"]);
+    expect(state.areaView).toEqual(["Lobby", hub, "Court"]);
+    expect(state.pendingHubExpand).toBeNull();
+    expect(outbound).toContainEqual(
+      expect.objectContaining({ $header: "MC", name: "◀ Back to the area list" }),
+    );
+  });
+
+  test("a browse response rebuilds a missing master list from learned rooms", () => {
+    const hub = "🌍[H3] Corner ▸ double-click to see its rooms";
+    // No SM: only the collapsed FA is available.
+    receive(`FA#Lobby#${hub}#Court#%`);
+    expect(state.masterAreas.map((a) => a.name)).toEqual(["Lobby", hub, "Court"]);
+
+    state.pendingHubExpand = 3;
+    receive("FA#◀ Back to the area list#Hub Root#RP Room#%");
+
+    expect(state.masterAreas.map((a) => a.name)).toEqual([
+      "Lobby",
+      "Hub Root",
+      "RP Room",
+      "Court",
+    ]);
+  });
 });
 
 describe("characters", () => {

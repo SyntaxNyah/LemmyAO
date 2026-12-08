@@ -63,6 +63,35 @@ describe("phone", () => {
     expect(await layoutOf(page)).toBe("portrait");
   });
 
+  test("the areas tree stays touch friendly and never scrolls sideways", async () => {
+    const page = await onPhone();
+    await page.click('[data-tab="areas"]');
+    await page.waitForSelector(".areas .area");
+
+    const overflow = await page.$eval(
+      ".areas",
+      (el) => el.scrollWidth - el.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    const rows = await page.$$eval(".areas .area", (els) =>
+      els.map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      }),
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.width).toBeGreaterThan(0);
+      expect(row.height).toBeGreaterThanOrEqual(44);
+    }
+
+    const stars = await page.$$eval(".areas .star", (els) =>
+      els.map((el) => el.getBoundingClientRect().width),
+    );
+    for (const width of stars) expect(width).toBeGreaterThanOrEqual(44);
+  });
+
   test("text fields are at least 16px on touch screens, so iOS doesn't zoom into them", async () => {
     const small = (page: Page) =>
       page.$$eval("input, select, textarea", (fields) =>

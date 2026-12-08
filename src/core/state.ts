@@ -61,6 +61,11 @@ export interface Player {
   /** Roster index matching `charName`, or -1. */
   charId: number;
   area: number;
+  /**
+   * Moderation IPID, delivered by the PI extension to BAN_INFO clients only.
+   * Empty for everyone else (and until the server's backfill arrives).
+   */
+  ipid: string;
 }
 
 export type OOCEntry =
@@ -119,6 +124,18 @@ export interface State {
     musicCount: number;
   };
   areas: Area[];
+  /**
+   * Every area the server has, including rooms folded into collapsed hub
+   * entries. Captured from SM/EM before FA replaces the live view, so player
+   * area IDs (global indexes) still resolve while a hub is collapsed.
+   */
+  masterAreas: Area[];
+  /** Last non-browse FA view; hub expanders included. */
+  areaView: string[];
+  /** Hub rooms learned through a temporary browse FA, keyed by hub id. */
+  learnedHubRooms: Record<number, string[]>;
+  /** Hub id whose browse request is in flight, or null. */
+  pendingHubExpand: number | null;
   music: string[];
   characters: CharacterEntry[];
   evidence: Evidence[];
@@ -178,6 +195,10 @@ export function initialState(assetHost = ""): State {
       musicCount: 0,
     },
     areas: [],
+    masterAreas: [],
+    areaView: [],
+    learnedHubRooms: {},
+    pendingHubExpand: null,
     music: [],
     characters: [],
     evidence: [],

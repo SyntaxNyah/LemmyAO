@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { state } from "../../core/state";
-import { changeArea } from "../../core/commands";
+import { changeAreaByName } from "../../core/commands";
 import { settings, setSetting } from "../../core/settings";
+import {
+  buildAreaTree,
+  isHubEntry,
+  type AreaHub,
+  type AreaLeaf,
+  type AreaNode,
+} from "../../core/areaTree";
+import AreaPeople from "./AreaPeople.vue";
 
 const favourites = computed(() => new Set(settings.favouriteAreas));
 const isFavourite = (name: string) => favourites.value.has(name.toLowerCase());
@@ -15,12 +23,111 @@ function toggleFavourite(name: string) {
   setSetting("favouriteAreas", [...next]);
 }
 
-/** Favorites first, otherwise in the server's order; keeps each area's index for changeArea. */
-const rows = computed(() =>
-  state.areas
-    .map((area, index) => ({ area, index, favourite: isFavourite(area.name) }))
-    .sort((a, b) => Number(b.favourite) - Number(a.favourite) || a.index - b.index),
+const tree = computed<AreaNode[]>(() =>
+  buildAreaTree({
+    master: state.masterAreas,
+    view: state.areaView,
+    current: state.areas,
+    players: Object.values(state.players),
+    learned: state.learnedHubRooms,
+  }),
 );
+
+const nodeFavourite = (node: AreaNode) =>
+  node.kind === "hub"
+    ? node.rooms.some((room) => isFavourite(room.area.name))
+    : isFavourite(node.area.name);
+
+/** Favorites first at the top level; hub children keep their server order. */
+const rows = computed(() =>
+  tree.value
+    .map((node, index) => ({ node, index, favourite: nodeFavourite(node) }))
+    .sort((a, b) => Number(b.favourite) - Number(a.favourite) || a.index - b.index)
+    .map((row) => row.node),
+);
+
+const expanded = ref(new Set<number>());
+const isExpanded = (hub: AreaHub) => expanded.value.has(hub.hub.id);
+const requestedRooms = new Set<number>();
+// Hubs auto-opened because we are standing in them. Kept separate so manually
+// collapsing the current hub is not undone by the next roster update.
+const autoExpanded = new Set<number>();
+
+function requestHubRooms(hub: AreaHub) {
+  if (state.pendingHubExpand !== null || requestedRooms.has(hub.hub.id)) return;
+  requestedRooms.add(hub.hub.id);
+  state.pendingHubExpand = hub.hub.id;
+  changeAreaByName(hub.hub.entry);
+  // Never leave the tree stuck on "Loading rooms…" if the server ignores it.
+  setTimeout(() => {
+    if (state.pendingHubExpand === hub.hub.id) state.pendingHubExpand = null;
+    requestedRooms.delete(hub.hub.id);
+  }, 3000);
+}
+
+function toggleHub(hub: AreaHub) {
+  const next = new Set(expanded.value);
+  if (next.has(hub.hub.id)) {
+    next.delete(hub.hub.id);
+  } else {
+    next.add(hub.hub.id);
+    if (!hub.rooms.length) requestHubRooms(hub);
+  }
+  expanded.value = next;
+}
+
+/** Auto-open the hub we are standing in (and fetch its rooms if ambiguous). */
+const selfHubIds = computed(() => {
+  const ids: number[] = [];
+  for (const node of tree.value) {
+    if (node.kind === "hub" && node.indexes.includes(state.self.areaId)) ids.push(node.hub.id);
+  }
+  return ids;
+});
+watch(
+  selfHubIds,
+  (ids) => {
+    for (const id of [...autoExpanded]) if (!ids.includes(id)) autoExpanded.delete(id);
+    if (!ids.length) return;
+    const next = new Set(expanded.value);
+    const newlyAutoExpanded: number[] = [];
+    for (const id of ids) {
+      if (autoExpanded.has(id)) continue;
+      autoExpanded.add(id);
+      next.add(id);
+      newlyAutoExpanded.push(id);
+    }
+    expanded.value = next;
+    for (const node of tree.value) {
+      if (
+        node.kind === "hub" &&
+        newlyAutoExpanded.includes(node.hub.id) &&
+        !node.rooms.length
+      ) {
+        requestHubRooms(node);
+      }
+    }
+  },
+  { immediate: true },
+);
+
+// A new session starts with fresh hub ids; do not carry expansion/request
+// markers across a reconnect.
+watch(
+  () => state.connection.status,
+  (status) => {
+    requestedRooms.clear();
+    autoExpanded.clear();
+    if (status !== "joined") expanded.value = new Set();
+  },
+);
+
+/** Hubs disable ARUP, so their status/CM/lock columns are not live. */
+const hubMode = computed(
+  () => state.areaView.some(isHubEntry) || state.masterAreas.length > state.areas.length,
+);
+const here = (node: AreaLeaf) => node.index === state.self.areaId;
+const hubHere = (hub: AreaHub) => hub.indexes.includes(state.self.areaId);
 
 const STATUS: Record<string, { label: string; tone: string }> = {
   IDLE: { label: "Idle", tone: "idle" },
@@ -38,46 +145,130 @@ const lockLabel = (lock: string) => (lock.toUpperCase() === "SPECTATABLE" ? "Spe
 
 <template>
   <div class="areas">
-    <p v-if="!state.areas.length" class="empty">No areas yet.</p>
-    <ul v-else role="listbox" aria-label="Areas">
-      <li v-for="{ area, index: i, favourite } in rows" :key="i" class="row">
-        <button
-          class="star"
-          :class="{ on: favourite }"
-          :aria-pressed="favourite"
-          :aria-label="favourite ? `Remove ${area.name} from favorites` : `Add ${area.name} to favorites`"
-          @click="toggleFavourite(area.name)"
-        >
-          ★
-        </button>
-        <button
-          class="area"
-          role="option"
-          :aria-selected="state.self.areaId === i"
-          :aria-current="state.self.areaId === i ? 'location' : undefined"
-          @click="state.self.areaId !== i && changeArea(i)"
-        >
-          <span class="top">
-            <span class="name">{{ area.name }}</span>
-            <span class="players" :title="`${area.players} players`">
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-                <path
-                  d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5Z"
-                  fill="currentColor"
-                />
-              </svg>
-              {{ area.players }}
-            </span>
-          </span>
-          <span class="meta">
-            <span class="status" :class="status(area.status).tone">{{ status(area.status).label }}</span>
-            <span v-if="area.caseManager && area.caseManager.toUpperCase() !== 'FREE'" class="cm">
-              CM: {{ area.caseManager }}
-            </span>
-            <span v-if="locked(area.lock)" class="lock">{{ lockLabel(area.lock) }}</span>
-            <span v-if="state.self.areaId === i" class="here">You are here</span>
-          </span>
-        </button>
+    <p v-if="!tree.length" class="empty">No areas yet.</p>
+    <ul v-else class="tree" role="tree" aria-label="Areas">
+      <li v-for="node in rows" :key="node.key" class="node" role="none">
+        <template v-if="node.kind === 'area'">
+          <div class="row" :class="{ current: here(node) }">
+            <button
+              class="star"
+              :class="{ on: isFavourite(node.area.name) }"
+              :aria-pressed="isFavourite(node.area.name)"
+              :aria-label="
+                isFavourite(node.area.name)
+                  ? `Remove ${node.area.name} from favorites`
+                  : `Add ${node.area.name} to favorites`
+              "
+              @click="toggleFavourite(node.area.name)"
+            >
+              ★
+            </button>
+            <button
+              class="area"
+              role="treeitem"
+              :aria-selected="here(node)"
+              :aria-current="here(node) ? 'location' : undefined"
+              @click="!here(node) && changeAreaByName(node.area.name)"
+            >
+              <span class="top">
+                <span class="name">{{ node.area.name }}</span>
+                <span class="players" :title="`${node.players.length} players`">👥 {{ node.players.length }}</span>
+              </span>
+              <span v-if="!hubMode" class="meta">
+                <span class="status" :class="status(node.area.status).tone">
+                  {{ status(node.area.status).label }}
+                </span>
+                <span
+                  v-if="node.area.caseManager && node.area.caseManager.toUpperCase() !== 'FREE'"
+                  class="cm"
+                >
+                  CM: {{ node.area.caseManager }}
+                </span>
+                <span v-if="locked(node.area.lock)" class="lock">{{ lockLabel(node.area.lock) }}</span>
+              </span>
+              <span v-if="here(node)" class="here">You are here</span>
+            </button>
+          </div>
+          <AreaPeople :players="node.players" />
+        </template>
+
+        <template v-else>
+          <div class="row hub-row" :class="{ current: hubHere(node) }">
+            <button
+              class="area hub"
+              role="treeitem"
+              :aria-expanded="isExpanded(node)"
+              @click="toggleHub(node)"
+            >
+              <span class="top">
+                <span class="chevron" aria-hidden="true">{{ isExpanded(node) ? "▾" : "▸" }}</span>
+                <span class="globe" aria-hidden="true">🌍</span>
+                <span class="name">{{ node.hub.name }}</span>
+                <span
+                  class="players"
+                  :title="node.rooms.length ? `${node.players.length} players` : 'Rooms not loaded'"
+                >
+                  👥 {{ node.rooms.length ? node.players.length : "—" }}
+                </span>
+              </span>
+              <span class="meta">
+                <span class="hub-badge">Hub</span>
+                <span v-if="node.rooms.length">{{ node.rooms.length }} rooms</span>
+                <span v-else-if="state.pendingHubExpand === node.hub.id">Loading rooms…</span>
+                <span v-else>Tap to load rooms</span>
+                <span v-if="hubHere(node)" class="here">You are here</span>
+              </span>
+            </button>
+          </div>
+
+          <ul
+            v-if="isExpanded(node)"
+            class="rooms"
+            role="group"
+            :aria-label="`${node.hub.name} rooms`"
+          >
+            <li v-for="room in node.rooms" :key="room.key" class="node" role="none">
+              <div class="row" :class="{ current: here(room) }">
+                <button
+                  class="star"
+                  :class="{ on: isFavourite(room.area.name) }"
+                  :aria-pressed="isFavourite(room.area.name)"
+                  :aria-label="
+                    isFavourite(room.area.name)
+                      ? `Remove ${room.area.name} from favorites`
+                      : `Add ${room.area.name} to favorites`
+                  "
+                  @click="toggleFavourite(room.area.name)"
+                >
+                  ★
+                </button>
+                <button
+                  class="area"
+                  role="treeitem"
+                  :aria-selected="here(room)"
+                  :aria-current="here(room) ? 'location' : undefined"
+                  @click="!here(room) && changeAreaByName(room.area.name)"
+                >
+                  <span class="top">
+                    <span class="name">{{ room.area.name }}</span>
+                    <span class="players" :title="`${room.players.length} players`">
+                      👥 {{ room.players.length }}
+                    </span>
+                  </span>
+                  <span v-if="here(room)" class="here">You are here</span>
+                </button>
+              </div>
+              <AreaPeople :players="room.players" />
+            </li>
+            <li v-if="!node.rooms.length" class="empty-rooms" role="none">
+              {{
+                state.pendingHubExpand === node.hub.id
+                  ? "Loading rooms…"
+                  : "Rooms unavailable right now. Tap the hub to retry."
+              }}
+            </li>
+          </ul>
+        </template>
       </li>
     </ul>
   </div>
@@ -103,21 +294,32 @@ ul {
   list-style: none;
 }
 
+.tree {
+  gap: 6px;
+}
+
+.node {
+  min-width: 0;
+}
+
 .row {
   display: flex;
   align-items: stretch;
   gap: 4px;
+  min-width: 0;
 }
 
 .star {
   flex: none;
   width: 40px;
+  min-height: 44px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: none;
   color: var(--border);
   font-size: 18px;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .star:hover {
@@ -131,6 +333,7 @@ ul {
 .area {
   flex: 1;
   min-width: 0;
+  min-height: 48px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -142,10 +345,16 @@ ul {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .area:hover {
   background: var(--surface-hover);
+}
+
+.area:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .area[aria-selected="true"] {
@@ -154,28 +363,50 @@ ul {
   cursor: default;
 }
 
+.hub {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.hub-row.current .area {
+  border-color: var(--accent);
+}
+
 .top {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.chevron {
+  flex: none;
+  width: 1em;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.globe {
+  flex: none;
+  font-size: 15px;
 }
 
 .name {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .players {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   color: var(--text-muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .meta {
@@ -184,6 +415,14 @@ ul {
   gap: 4px 10px;
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.hub-badge {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .status {
@@ -214,8 +453,47 @@ ul {
 }
 
 .here {
-  margin-left: auto;
   color: var(--accent);
   font-weight: 600;
+}
+
+.meta .here {
+  margin-left: auto;
+}
+
+.rooms {
+  margin-left: 22px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+
+.empty-rooms {
+  padding: 6px 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  .areas {
+    padding: 6px;
+  }
+
+  .star {
+    width: 44px;
+    min-height: 48px;
+  }
+
+  .area {
+    padding: 12px;
+  }
+
+  .rooms {
+    margin-left: 12px;
+    padding-left: 8px;
+  }
+
+  .players {
+    font-size: 12px;
+  }
 }
 </style>

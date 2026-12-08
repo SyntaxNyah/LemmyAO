@@ -64,6 +64,7 @@ import {
 } from "./voice/voice";
 import { registerVoiceCodecs } from "./voice/vsPackets";
 import { applyGroupPair, registerGroupPairCodec } from "./groupPair";
+import { applyPlayerInfo, registerPlayerInfoCodec, type PlayerInfo } from "./playerInfo";
 
 // ---------------------------------------------------------------------
 // Client -> server handlers (replay-mode synthesis only).
@@ -104,6 +105,7 @@ export function registerProtocol(
 
   registerVoiceCodecs();
   registerGroupPairCodec();
+  registerPlayerInfoCodec();
 
   // ---- server -> client ----
   on("ARUP");
@@ -152,6 +154,7 @@ export function registerProtocol(
   server.onCustom("VS_PEERS", applyVoicePeerList);
   server.onCustom("VS_SPEAK", applyVoicePeerSpeak);
   server.onCustom("GP", applyGroupPair);
+  server.onCustom<PlayerInfo>("PI", applyPlayerInfo);
   on("ZZ");
 
   // ---- client -> server (replay-mode synthesis) ----

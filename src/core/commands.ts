@@ -178,6 +178,23 @@ export function changeArea(index: number) {
   logNotice(`Moved to ${area.name}`);
 }
 
+/**
+ * Moves by area name. The Areas tree indexes rooms against the SM master,
+ * which the per-client FA view can temporarily hide, so an index is not a
+ * reliable way to address a hub room.
+ */
+export function changeAreaByName(name: string) {
+  if (!name) return;
+  server().MC({ name, char_id: state.self.charId });
+  // With a player list, wait for the server to report the move (it may refuse); without one, assume it worked.
+  if (state.players[state.server.playerId]) return;
+  const masterIndex = state.masterAreas.findIndex((area) => area.name === name);
+  const viewIndex = state.areas.findIndex((area) => area.name === name);
+  const index = masterIndex >= 0 ? masterIndex : viewIndex;
+  if (index >= 0) state.self.areaId = index;
+  logNotice(`Moved to ${name}`);
+}
+
 export function playMusic(track: string) {
   server().MC({ name: track, char_id: state.self.charId });
 }
