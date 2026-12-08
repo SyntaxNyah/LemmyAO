@@ -39,10 +39,13 @@ fallback still work.
   area/room with name, OOC name and UID; IPID is moderator-only.
 - Player counts come from the live roster because hubs disable ARUP.
 
-## Compact/mobile user rows
+## User rows
 
-- UID/IPID text is small and right-aligned; IPIDs are one point smaller than
-  UIDs and selectable for copying.
+- Character names are right-aligned in their column; UID/IPID sit at the far
+  right.
+- UID/IPID keep the normal row text size. Long IPIDs are shortened with an
+  ellipsis (the full value stays in the tooltip) instead of shrinking the font.
+- Pair/Unpair and moderator Kick/Ban actions live on the left of each row.
 - Each non-empty area/room has a `Hide players` / `Show players` toggle, so a
   busy area can be collapsed during raids without hiding the area itself.
 - User lists default open and are separate from hub expansion.

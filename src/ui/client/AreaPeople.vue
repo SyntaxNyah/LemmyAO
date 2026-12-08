@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { state, type Player } from "../../core/state";
+import { draft, pairWith, removePlayer, unpair } from "../../core/commands";
 
 const props = defineProps<{ players: Player[] }>();
 
@@ -10,6 +11,30 @@ const displayName = (p: Player) => {
   return custom || p.charName || p.name || `Player ${p.id}`;
 };
 const oocName = (p: Player) => (p.name && p.name !== displayName(p) ? p.name : "");
+const isPaired = (p: Player) => p.charId >= 0 && p.charId === draft.pair.charId;
+
+// Keep the full IPID in the tooltip, but shorten its visual length so a long
+// fingerprint cannot push the row out of the panel.
+const displayIpid = (p: Player) => {
+  if (!p.ipid) return "—";
+  return p.ipid.length > 12 ? `${p.ipid.slice(0, 10)}…` : p.ipid;
+};
+
+const moderating = ref<{ id: number; ban: boolean } | null>(null);
+const reason = ref("");
+const minutes = ref(60);
+
+function openModeration(id: number, ban: boolean) {
+  moderating.value = { id, ban };
+  reason.value = "";
+}
+
+function confirmModeration() {
+  const m = moderating.value;
+  if (!m) return;
+  removePlayer(m.id, reason.value.trim(), m.ban ? Math.max(1, minutes.value) : 0);
+  moderating.value = null;
+}
 </script>
 
 <template>
@@ -20,6 +45,20 @@ const oocName = (p: Player) => (p.name && p.name !== displayName(p) ? p.name : "
       class="person"
       :class="{ me: p.id === state.server.playerId }"
     >
+      <span class="person-actions">
+        <button
+          v-if="p.id !== state.server.playerId && p.area === state.self.areaId"
+          type="button"
+          class="act"
+          @click="isPaired(p) ? unpair() : pairWith(p.id)"
+        >
+          {{ isPaired(p) ? "Unpair" : "Pair" }}
+        </button>
+        <template v-if="state.self.moderator && p.id !== state.server.playerId">
+          <button type="button" class="act" @click="openModeration(p.id, false)">Kick</button>
+          <button type="button" class="act danger" @click="openModeration(p.id, true)">Ban</button>
+        </template>
+      </span>
       <span class="who">
         <span class="person-name">{{ displayName(p) }}</span>
         <span v-if="oocName(p)" class="person-ooc" :title="`OOC: ${oocName(p)}`">[{{ oocName(p) }}]</span>
@@ -29,11 +68,36 @@ const oocName = (p: Player) => (p.name && p.name !== displayName(p) ? p.name : "
         <span
           v-if="state.self.moderator"
           class="ipid"
-          :title="p.ipid || 'IPID available to moderators'"
+          :title="p.ipid ? `IPID: ${p.ipid}` : 'IPID available to moderators'"
         >
-          IPID {{ p.ipid || "—" }}
+          IPID {{ displayIpid(p) }}
         </span>
       </span>
+
+      <form
+        v-if="moderating?.id === p.id"
+        class="moderate"
+        @submit.prevent="confirmModeration"
+      >
+        <input
+          v-model="reason"
+          class="input"
+          :placeholder="moderating?.ban ? 'Ban reason' : 'Kick reason'"
+          required
+        />
+        <label v-if="moderating?.ban" class="minutes">
+          <input
+            v-model.number="minutes"
+            class="input"
+            type="number"
+            min="1"
+            aria-label="Ban length in minutes"
+          />
+          min
+        </label>
+        <button class="act danger" type="submit">{{ moderating?.ban ? "Ban" : "Kick" }}</button>
+        <button class="act" type="button" @click="moderating = null">Cancel</button>
+      </form>
     </li>
   </ul>
 </template>
@@ -49,10 +113,10 @@ const oocName = (p: Player) => (p.name && p.name !== displayName(p) ? p.name : "
 }
 
 .person {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
   min-width: 0;
   padding: 4px 8px 4px 12px;
   border-left: 2px solid transparent;
@@ -65,11 +129,43 @@ const oocName = (p: Player) => (p.name && p.name !== displayName(p) ? p.name : "
   border-left-color: var(--accent);
 }
 
-.who {
-  display: inline-flex;
+.person-actions {
+  display: flex;
   flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+}
+
+.act {
+  min-height: 30px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.act:hover {
+  background: var(--surface-hover);
+}
+
+.act.danger {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  color: var(--danger);
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 2px 6px;
   min-width: 0;
+  text-align: right;
 }
 
 .person-name {
@@ -87,37 +183,77 @@ const oocName = (p: Player) => (p.name && p.name !== displayName(p) ? p.name : "
   flex-wrap: wrap;
   gap: 2px 8px;
   min-width: 0;
-  margin-left: auto;
   justify-content: flex-end;
   text-align: right;
-  font-size: 10px;
+  font-size: inherit;
   font-variant-numeric: tabular-nums;
 }
 
-.uid {
+.uid,
+.ipid {
   min-width: 0;
-  font-size: 11px;
+  font-size: inherit;
   overflow-wrap: anywhere;
   user-select: text;
 }
 
 .ipid {
-  min-width: 0;
-  font-size: 10px;
-  opacity: 0.9;
-  overflow-wrap: anywhere;
-  user-select: text;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moderate {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.moderate > .input {
+  flex: 1 1 140px;
+  font-size: 16px;
+}
+
+.minutes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+}
+
+.minutes .input {
+  width: 70px;
+  font-size: 16px;
 }
 
 @media (max-width: 700px), (pointer: coarse) {
   .person {
+    grid-template-columns: 1fr;
+    gap: 4px;
     padding: 5px 6px 5px 10px;
     font-size: 13px;
   }
 
+  .person-actions {
+    justify-content: flex-start;
+  }
+
+  .who {
+    justify-content: flex-end;
+    width: 100%;
+  }
+
   .person-ids {
     width: 100%;
+    justify-content: flex-end;
     gap: 2px 10px;
+  }
+
+  .act {
+    min-height: 44px;
   }
 }
 </style>

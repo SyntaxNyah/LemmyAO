@@ -58,8 +58,10 @@ globally, so the tree never has to keep the temporary browse FA list open.
   overflow.
 - Area/hub rows are at least 48px tall; star buttons and other touch controls
   use 44px targets on narrow or coarse-pointer screens.
-- UID/IPID text is small and right-aligned; IPIDs are one point smaller and
-  selectable so moderators can copy them from a phone.
+- Character names are right-aligned above/next to the ID column; long IPIDs are
+  visually shortened (full value in the tooltip) rather than using a smaller
+  font.
+- Pair/Unpair and moderator Kick/Ban actions sit on the left of each user row.
 - Each non-empty area/room has a `Hide players` / `Show players` toggle, so a
   busy area can be collapsed during a raid.
 - Hub names and player rows wrap (`overflow-wrap: anywhere`); user IDs stack
