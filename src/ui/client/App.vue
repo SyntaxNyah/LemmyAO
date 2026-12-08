@@ -31,6 +31,7 @@ import { allGroups, flatTabs, showTab } from "./panelLayout";
 import { groupKey, SCREEN_EDGE } from "./tabDrag";
 import TabStrip from "./TabStrip.vue";
 import PanelTree from "./PanelTree.vue";
+import { UI_SCALE_LABELS, stepUiScale, uiScaleFor, uiScaleNotice, uiScaleStyle, zoneAt } from "./uiScale";
 
 // Landscape: a tree of split groups (see panelLayout.ts), the viewport among the
 // tabs. Portrait: the viewport on top, then every other tab in one strip. Panels
@@ -118,7 +119,14 @@ function panelStyle(tab: TabId) {
   return { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` };
 }
 
-watch([panels, isLandscape, editingLayout], () => void nextTick(measureSlots), { deep: true });
+watch(
+  [panels, isLandscape, editingLayout],
+  () => {
+    void nextTick(measureSlots);
+    void nextTick(growICInput);
+  },
+  { deep: true },
+);
 
 const tabLabel = (id: TabId) => DEFAULT_TABS.find((t) => t.id === id)!.label;
 
@@ -155,16 +163,76 @@ const layoutVars = computed(() => {
 function sendMessage() {
   draft.pair.order = getPairOrder();
   sendIC();
+  void nextTick(growICInput);
 }
 
 const presenting = computed(() => (draft.evidence >= 0 ? state.evidence[draft.evidence] : undefined));
 
 // Function refs: inside the panels' v-for, plain refs would collect arrays.
 let viewportHost: HTMLElement | undefined;
-let icInput: HTMLInputElement | undefined;
+let icInput: HTMLTextAreaElement | undefined;
 const setViewportHost = (el: unknown) => (viewportHost = el as HTMLElement);
-const setICInput = (el: unknown) => (icInput = el as HTMLInputElement);
+const setICInput = (el: unknown) => {
+  const next = el instanceof HTMLTextAreaElement ? el : undefined;
+  if (next === icInput) return;
+  icInput = next;
+  if (next) void nextTick(growICInput);
+};
 provide(focusICInput, () => icInput?.focus());
+
+/**
+ * Grow the IC composer like Discord: one line at rest, taller for wrapped or
+ * multi-line text, then scroll once it reaches the CSS max-height.
+ */
+function growICInput() {
+  const input = icInput;
+  // A hidden tab panel has no layout; focus or showing the viewport grows it.
+  if (!input || !input.offsetParent) return;
+  const max = Number.parseFloat(getComputedStyle(input).maxHeight);
+  const limit = Number.isFinite(max) && max > 0 ? max : Math.min(320, window.innerHeight * 0.4);
+  input.style.height = "auto";
+  input.style.height = `${Math.min(input.scrollHeight, limit)}px`;
+  input.style.overflowY = input.scrollHeight > limit ? "auto" : "hidden";
+}
+
+/** Enter sends like the old single-line input; Shift+Enter inserts a newline. */
+function onICKeydown(event: KeyboardEvent) {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  sendMessage();
+}
+
+const resizeICInput = (): void => {
+  void nextTick(growICInput);
+};
+watch(
+  () => draft.message,
+  () => void nextTick(growICInput),
+);
+watch(
+  () => uiScaleFor("ic"),
+  () => void nextTick(growICInput),
+);
+watch(
+  () => slotOf("viewport"),
+  (slot) => {
+    if (slot) void nextTick(growICInput);
+  },
+);
+
+/** Ctrl+wheel over a panel changes that panel's text/UI size, not the page's. */
+function onUiScaleWheel(event: WheelEvent) {
+  if (!event.ctrlKey && !event.metaKey) return;
+  const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+  if (!delta) return;
+  const zone = zoneAt(event.target);
+  if (!zone) return;
+  event.preventDefault();
+  stepUiScale(zone, delta < 0 ? 1 : -1);
+}
+
+const scaleOfPanel = (id: TabId) => (id === "viewport" ? undefined : uiScaleStyle(id));
+const zoneOfPanel = (id: TabId) => (id === "viewport" ? undefined : id);
 const scrollers: Partial<Record<TabId, { onVisible: () => void }>> = {};
 const keepRef = (id: TabId) => (el: unknown) => {
   if (el) scrollers[id] = el as { onVisible: () => void };
@@ -187,16 +255,24 @@ onMounted(() => {
   mountViewport(viewportHost!);
   landscapeQuery.addEventListener("change", onOrientation);
   window.addEventListener("resize", measureSlots);
+  window.addEventListener("resize", resizeICInput);
 });
 onUnmounted(() => {
   landscapeQuery.removeEventListener("change", onOrientation);
   window.removeEventListener("resize", measureSlots);
+  window.removeEventListener("resize", resizeICInput);
   slotObserver?.disconnect();
 });
 </script>
 
 <template>
-  <div ref="shell" class="shell" :class="[isLandscape ? 'landscape' : 'portrait', { editing: editingLayout }]" :style="layoutVars">
+  <div
+    ref="shell"
+    class="shell"
+    :class="[isLandscape ? 'landscape' : 'portrait', { editing: editingLayout }]"
+    :style="layoutVars"
+    @wheel="onUiScaleWheel"
+  >
     <template v-if="!isLandscape">
       <div :ref="slotRef('portrait-viewport')" class="portrait-viewport"></div>
       <div class="portrait-tabs">
@@ -213,7 +289,8 @@ onUnmounted(() => {
       v-for="t in DEFAULT_TABS"
       :key="t.id"
       class="panel"
-      :style="panelStyle(t.id)"
+      :style="[panelStyle(t.id), scaleOfPanel(t.id)]"
+      :data-ui-scale="zoneOfPanel(t.id)"
       role="tabpanel"
       :aria-label="t.label"
     >
@@ -226,7 +303,7 @@ onUnmounted(() => {
             <PenaltyBars />
           </div>
         </div>
-        <form class="ic-input" @submit.prevent="sendMessage">
+        <form class="ic-input" data-ui-scale="ic" :style="uiScaleStyle('ic')" @submit.prevent="sendMessage">
           <button
             v-if="presenting"
             type="button"
@@ -236,17 +313,18 @@ onUnmounted(() => {
           >
             Presenting {{ presenting.name }} <span aria-hidden="true">×</span>
           </button>
-          <input
+          <textarea
             id="client_inputbox"
             :ref="setICInput"
             v-model="draft.message"
             class="input"
-            type="text"
+            rows="1"
             placeholder="Say something…"
             aria-label="IC message"
             autocomplete="off"
             enterkeyhint="send"
-          />
+            @keydown="onICKeydown"
+          ></textarea>
           <button class="btn btn-primary send" type="submit" aria-label="Send" title="Send">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
               <path d="M3.4 20.4 21 12 3.4 3.6 3.4 10.1 15 12 3.4 13.9Z" fill="currentColor" />
@@ -288,6 +366,10 @@ onUnmounted(() => {
     </template>
 
     <SeamKnob v-if="editingLayout && !isLandscape" class="seam-viewport" />
+
+    <div v-if="uiScaleNotice" class="ui-scale-notice" role="status" aria-live="polite" data-ui-scale-notice>
+      {{ UI_SCALE_LABELS[uiScaleNotice.zone] }} <span>{{ uiScaleNotice.percent }}%</span>
+    </div>
 
     <CharacterSelect />
     <LoadingOverlay />
@@ -367,6 +449,7 @@ onUnmounted(() => {
 
 .ic-input {
   display: flex;
+  align-items: flex-end;
   gap: 6px;
   width: 100%;
   margin: 0 auto;
@@ -378,6 +461,9 @@ onUnmounted(() => {
   flex: 1;
   min-width: 0;
   min-height: 40px;
+  line-height: 1.3;
+  overflow-y: hidden;
+  resize: none;
 }
 
 .presenting {
@@ -437,6 +523,36 @@ onUnmounted(() => {
 /* Panels size their contents in percentages of this. */
 .panel > * {
   height: 100%;
+}
+
+/* Ctrl+wheel resizes one panel at a time. Inside a zoomed element percentages
+   already resolve in its coordinate space, so 100% still fills the slot. */
+.panel[data-ui-scale] > * {
+  width: 100%;
+  height: 100%;
+  zoom: var(--ui-scale, 1);
+}
+
+.ui-scale-notice {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 43;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.28);
+  color: var(--text);
+  font-size: 13px;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.ui-scale-notice span {
+  margin-left: 4px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .editing .slot {

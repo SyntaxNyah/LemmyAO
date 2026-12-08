@@ -41,6 +41,7 @@ function key(e: KeyboardEvent) {
 
 // Scroll for vertical, shift+scroll for horizontal; a locked axis hands the wheel to the other.
 function wheel(e: WheelEvent) {
+  if (e.ctrlKey || e.metaKey) return;
   const toward = e.deltaY < 0 ? -1 : 1;
   const horizontal = props.lockY || (e.shiftKey && !props.lockX);
   if (horizontal && !props.lockX) x.value = clamp(x.value - toward);

@@ -175,7 +175,8 @@ function setPreviewOffset(x: number, y: number) {
 }
 
 function zoomPreview(event: WheelEvent) {
-  if (!persona.value) return;
+  // Ctrl+wheel is the shell's per-panel text size, not the character zoom.
+  if (event.ctrlKey || event.metaKey || !persona.value) return;
   applyZoom(zoom.value * Math.exp(-event.deltaY * 0.0015));
   pulseOffsetPreview();
 }

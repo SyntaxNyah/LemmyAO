@@ -1,0 +1,142 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Browser, Page } from "puppeteer";
+import { clientUrl, launch, openClient, rect, settle, spectate, startServer, type Server } from "./harness";
+
+let server: Server;
+let browser: Browser;
+
+beforeAll(async () => {
+  server = await startServer();
+  browser = await launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+  server?.stop();
+});
+
+async function client(): Promise<Page> {
+  const page = await openClient(browser, server);
+  await spectate(page);
+  return page;
+}
+
+/** The inline scale a panel or the IC bar remembered, "1" when untouched. */
+const scaleOf = (page: Page, selector: string) =>
+  page.$eval(selector, (el) => (el as HTMLElement).style.getPropertyValue("--ui-scale") || "1");
+
+/** Ctrl+wheel as the browser delivers it: modifiers plus a wheel at the element's centre. */
+async function ctrlWheel(page: Page, selector: string, deltaY: number) {
+  const box = await rect(page, selector);
+  await page.mouse.move(box.left + box.width / 2, box.top + box.height / 2);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel({ deltaY });
+  await page.keyboard.up("Control");
+  await settle(80);
+}
+
+describe("per-panel Ctrl+wheel text sizing", () => {
+  test("only the panel under the pointer grows, and the size survives a reload", async () => {
+    const page = await client();
+    await page.click('[data-tab="settings"]');
+    await settle(200);
+
+    const settings = '.panel[aria-label="Settings"]';
+    const heading = `${settings} .section h3`;
+    const before = await rect(page, heading);
+    await ctrlWheel(page, heading, -120);
+    await page.waitForFunction(
+      (selector) => (document.querySelector(selector) as HTMLElement).style.getPropertyValue("--ui-scale") === "1.1",
+      {},
+      settings,
+    );
+
+    const after = await rect(page, heading);
+    expect(after.height).toBeGreaterThan(before.height);
+    expect(await page.$eval(`${settings} > .settings`, (el) => getComputedStyle(el).zoom)).toBe("1.1");
+    const fit = await page.$eval(settings, (panel) => {
+      const child = panel.firstElementChild!.getBoundingClientRect();
+      const parent = panel.getBoundingClientRect();
+      return {
+        left: child.left - parent.left,
+        top: child.top - parent.top,
+        width: child.width - (panel as HTMLElement).clientWidth,
+        height: child.height - (panel as HTMLElement).clientHeight,
+      };
+    });
+    expect(Math.abs(fit.left)).toBeLessThan(2);
+    expect(Math.abs(fit.top)).toBeLessThan(2);
+    expect(Math.abs(fit.width)).toBeLessThan(2);
+    expect(Math.abs(fit.height)).toBeLessThan(2);
+    expect(await scaleOf(page, '.panel[aria-label="OOC"]')).toBe("1");
+
+    await page.goto(clientUrl(server), { waitUntil: "load" });
+    await spectate(page);
+    expect(await scaleOf(page, settings)).toBe("1.1");
+
+    await page.click('[data-tab="settings"]');
+    await settle(150);
+    await ctrlWheel(page, heading, 120);
+    await settle(80);
+    expect(await scaleOf(page, settings)).toBe("1");
+    expect(await page.$eval(`${settings} > .settings`, (el) => getComputedStyle(el).zoom)).toBe("1");
+  });
+
+  test("OOC and Chatlog resize independently", async () => {
+    const page = await client();
+    await page.click('[data-tab="ooc"]');
+    await settle(150);
+    await ctrlWheel(page, '.panel[aria-label="OOC"] .log', -120);
+    await settle(80);
+    expect(await scaleOf(page, '.panel[aria-label="OOC"]')).toBe("1.1");
+    expect(await scaleOf(page, '.panel[aria-label="Chatlog"]')).toBe("1");
+
+    await page.click('[data-tab="log"]');
+    await settle(150);
+    await ctrlWheel(page, '.panel[aria-label="Chatlog"] .log', -120);
+    await settle(80);
+    expect(await scaleOf(page, '.panel[aria-label="Chatlog"]')).toBe("1.1");
+    expect(await scaleOf(page, '.panel[aria-label="OOC"]')).toBe("1.1");
+    expect(await scaleOf(page, '.panel[aria-label="Settings"]')).toBe("1");
+  });
+
+  test("the IC bar has its own text scale and grows, then scrolls at its cap", async () => {
+    const page = await client();
+    const input = "#client_inputbox";
+    const font = () => page.$eval(input, (el) => Number.parseFloat(getComputedStyle(el).fontSize));
+    const height = () => page.$eval(input, (el) => el.getBoundingClientRect().height);
+    const beforeFont = await font();
+    const beforeHeight = await height();
+
+    await ctrlWheel(page, input, -120);
+    await page.waitForFunction((selector) => {
+      const form = (document.querySelector(selector) as HTMLElement).closest(".ic-input") as HTMLElement;
+      return form.style.getPropertyValue("--ui-scale") === "1.1";
+    }, {}, input);
+    expect(await font()).toBeGreaterThan(beforeFont);
+    expect(await scaleOf(page, '.panel[aria-label="Settings"]')).toBe("1");
+
+    await page.type(input, "first line");
+    await page.keyboard.down("Shift");
+    await page.keyboard.press("Enter");
+    await page.keyboard.up("Shift");
+    await page.type(input, "second line");
+    await page.waitForFunction((selector) => (document.querySelector(selector) as HTMLTextAreaElement).clientHeight > 44, {}, input);
+    expect(await height()).toBeGreaterThan(beforeHeight + 10);
+    expect(await page.$eval(input, (el) => (el as HTMLTextAreaElement).value)).toContain(String.fromCharCode(10));
+
+    await page.$eval(input, (el) => {
+      const area = el as HTMLTextAreaElement;
+      area.value = Array.from({ length: 40 }, (_, i) => `line ${i}`).join(String.fromCharCode(10));
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.waitForFunction((selector) => {
+      const area = document.querySelector(selector) as HTMLTextAreaElement;
+      return getComputedStyle(area).overflowY === "auto" && area.scrollHeight > area.clientHeight;
+    }, {}, input);
+    expect(await height()).toBeLessThanOrEqual(321);
+    expect(await page.$eval(input, (el) => (el as HTMLTextAreaElement).scrollHeight)).toBeGreaterThan(
+      await page.$eval(input, (el) => (el as HTMLTextAreaElement).clientHeight),
+    );
+  });
+});

@@ -22,6 +22,7 @@ import { state } from "../../core/state";
 import queryParser from "../../utils/queryParser";
 import LinkifiedText from "../components/LinkifiedText.vue";
 import { clearSpineCache } from "../../spine/caching";
+import { resetUiScales } from "./uiScale";
 import {
   dressLabel,
   fetchDresslist,
@@ -55,7 +56,7 @@ const SECTIONS: Record<string, string> = {
   audio: "audio volume music sfx sound effects blips mute",
   voice: "voice chat microphone mic push to talk ptt",
   appearance:
-    "appearance theme modern classic accent colour color font dialogue chatbox courtroom 16:9 widescreen aspect inset offset pan tilt desks penalty bar hp health judge emote emotes sprite sprites page paging buttons grid limit",
+    "appearance theme modern classic accent colour color font dialogue chatbox courtroom 16:9 widescreen aspect inset offset pan tilt desks penalty bar hp health judge emote emotes sprite sprites page paging buttons grid limit text size scale ctrl wheel panel",
   chat: "chat callwords mention modcall sound text speed blip typing crawl letters message reveal",
   layout: "layout tabs tab order arrange move split edit mode resize size panels export import share json file favourite favorite favourites favorites character characters star",
   spine: "spine live2d idolmaster shinycolors costume costumes viewer preview dress animations chibi stand",
@@ -118,6 +119,7 @@ const RESET_KEYS: SettingKey[] = [
 const confirmReset = ref(false);
 function reset() {
   resetSettings(RESET_KEYS);
+  resetUiScales();
   confirmReset.value = false;
 }
 
@@ -507,6 +509,16 @@ onBeforeUnmount(() => {
           @change="setEmotePageSize"
         />
       </label>
+      <div class="panel-size" data-ui-scale-help>
+        <div class="inline">
+          <span class="field-label">Panel text and UI size</span>
+          <button class="btn" type="button" @click="resetUiScales">Reset panel sizes</button>
+        </div>
+        <p class="muted">
+          Hold Ctrl (or Cmd) and scroll over a panel to make its text and controls bigger or smaller. Each panel keeps
+          its own size, and the IC message bar has one of its own.
+        </p>
+      </div>
       <label v-if="settings.widescreen" class="field narrow">
         <span class="field-label">Chatbox inset <span class="value">{{ settings.chatOffset }}%</span></span>
         <input
@@ -964,6 +976,18 @@ h3 {
 
 .field.narrow {
   max-width: 420px;
+}
+
+.panel-size {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 520px;
+}
+
+.panel-size p {
+  margin: 0;
+  font-size: 12px;
 }
 
 .page-size {

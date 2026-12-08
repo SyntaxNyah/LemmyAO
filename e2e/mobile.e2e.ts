@@ -116,6 +116,30 @@ describe("phone", () => {
     expect((await small(desktop)).length).toBeGreaterThan(0);
   });
 
+  test("the IC composer grows, then scrolls at 40% of a short phone screen", async () => {
+    const page = await onPhone();
+    const input = "#client_inputbox";
+    const before = await rect(page, input);
+    await page.$eval(input, (el) => {
+      const area = el as HTMLTextAreaElement;
+      area.value = Array.from({ length: 40 }, (_, i) => `line ${i}`).join(String.fromCharCode(10));
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.waitForFunction((selector) => {
+      const area = document.querySelector(selector) as HTMLTextAreaElement;
+      return getComputedStyle(area).overflowY === "auto" && area.scrollHeight > area.clientHeight;
+    }, {}, input);
+    expect((await rect(page, input)).height).toBeGreaterThan(before.height);
+    expect((await rect(page, input)).height).toBeLessThanOrEqual(321);
+
+    // Focusing is what a real keyboard does; it also suppresses the rotation heuristic.
+    await page.focus(input);
+    await page.setViewport(phone(390, 330));
+    await settle(300);
+    expect(await layoutOf(page)).toBe("portrait");
+    expect((await rect(page, input)).height).toBeLessThanOrEqual(133);
+  });
+
   test("the OOC name row opens above the composer and survives the keyboard", async () => {
     const page = await onPhone();
     await page.click('[data-tab="ooc"]');

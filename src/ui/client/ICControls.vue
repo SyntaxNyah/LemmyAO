@@ -142,6 +142,7 @@ function syncOffset(axis: "x" | "y", event: Event) {
 }
 
 function wheelOffset(axis: "x" | "y", event: WheelEvent) {
+  if (event.ctrlKey || event.metaKey) return;
   const locked = axis === "x" ? settings.offsetLockX : settings.offsetLockY;
   if (locked) return;
   const step = event.shiftKey ? 10 : 1;
