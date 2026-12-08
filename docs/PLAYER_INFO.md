@@ -61,6 +61,8 @@ globally, so the tree never has to keep the temporary browse FA list open.
 - Character names are right-aligned above/next to the ID column; long IPIDs are
   visually shortened (full value in the tooltip) rather than using a smaller
   font.
+- The favourite star sits inside the area/room card, keeping hubs and normal
+  areas the same outer width so a normal area never looks nested under a hub.
 - Pair/Unpair and moderator Kick/Ban actions sit on the right of each user row.
 - The player-count chip inside the area card is the collapse control; hiding
   players removes the rows entirely instead of leaving a button gap below.

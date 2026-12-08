@@ -163,22 +163,9 @@ const lockLabel = (lock: string) => (lock.toUpperCase() === "SPECTATABLE" ? "Spe
       <li v-for="node in rows" :key="node.key" class="node" role="none">
         <template v-if="node.kind === 'area'">
           <div class="row" :class="{ current: here(node) }">
-            <button
-              class="star"
-              :class="{ on: isFavourite(node.area.name) }"
-              :aria-pressed="isFavourite(node.area.name)"
-              :aria-label="
-                isFavourite(node.area.name)
-                  ? `Remove ${node.area.name} from favorites`
-                  : `Add ${node.area.name} to favorites`
-              "
-              @click="toggleFavourite(node.area.name)"
-            >
-              ★
-            </button>
             <div class="area-wrap">
               <button
-                class="area"
+                class="area has-star"
                 :class="{ 'has-people': node.players.length }"
                 role="treeitem"
                 :aria-selected="here(node)"
@@ -201,6 +188,19 @@ const lockLabel = (lock: string) => (lock.toUpperCase() === "SPECTATABLE" ? "Spe
                   <span v-if="locked(node.area.lock)" class="lock">{{ lockLabel(node.area.lock) }}</span>
                 </span>
                 <span v-if="here(node)" class="here">You are here</span>
+              </button>
+              <button
+                class="star"
+                :class="{ on: isFavourite(node.area.name) }"
+                :aria-pressed="isFavourite(node.area.name)"
+                :aria-label="
+                  isFavourite(node.area.name)
+                    ? `Remove ${node.area.name} from favorites`
+                    : `Add ${node.area.name} to favorites`
+                "
+                @click="toggleFavourite(node.area.name)"
+              >
+                ★
               </button>
               <button
                 v-if="node.players.length"
@@ -255,22 +255,9 @@ const lockLabel = (lock: string) => (lock.toUpperCase() === "SPECTATABLE" ? "Spe
           >
             <li v-for="room in node.rooms" :key="room.key" class="node" role="none">
               <div class="row" :class="{ current: here(room) }">
-                <button
-                  class="star"
-                  :class="{ on: isFavourite(room.area.name) }"
-                  :aria-pressed="isFavourite(room.area.name)"
-                  :aria-label="
-                    isFavourite(room.area.name)
-                      ? `Remove ${room.area.name} from favorites`
-                      : `Add ${room.area.name} to favorites`
-                  "
-                  @click="toggleFavourite(room.area.name)"
-                >
-                  ★
-                </button>
                 <div class="area-wrap">
                   <button
-                    class="area"
+                    class="area has-star"
                     :class="{ 'has-people': room.players.length }"
                     role="treeitem"
                     :aria-selected="here(room)"
@@ -281,6 +268,19 @@ const lockLabel = (lock: string) => (lock.toUpperCase() === "SPECTATABLE" ? "Spe
                       <span class="name">{{ room.area.name }}</span>
                     </span>
                     <span v-if="here(room)" class="here">You are here</span>
+                  </button>
+                  <button
+                    class="star"
+                    :class="{ on: isFavourite(room.area.name) }"
+                    :aria-pressed="isFavourite(room.area.name)"
+                    :aria-label="
+                      isFavourite(room.area.name)
+                        ? `Remove ${room.area.name} from favorites`
+                        : `Add ${room.area.name} to favorites`
+                    "
+                    @click="toggleFavourite(room.area.name)"
+                  >
+                    ★
                   </button>
                   <button
                     v-if="room.players.length"
@@ -356,14 +356,20 @@ ul {
 }
 
 .star {
-  flex: none;
-  width: 40px;
-  min-height: 44px;
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: none;
   color: var(--border);
-  font-size: 18px;
+  font-size: 16px;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -374,6 +380,10 @@ ul {
 
 .star.on {
   color: var(--warn);
+}
+
+.area.has-star {
+  padding-left: 44px;
 }
 
 .area {
@@ -566,12 +576,18 @@ ul {
   }
 
   .star {
+    top: 4px;
+    left: 4px;
     width: 44px;
-    min-height: 48px;
+    height: 44px;
   }
 
   .area {
     padding: 12px;
+  }
+
+  .area.has-star {
+    padding-left: 54px;
   }
 
   .rooms {

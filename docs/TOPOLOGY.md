@@ -45,6 +45,9 @@ fallback still work.
   right.
 - UID/IPID keep the normal row text size. Long IPIDs are shortened with an
   ellipsis (the full value stays in the tooltip) instead of shrinking the font.
+- The favourite star lives inside each area/room card, so hub entries and normal
+  areas share the same outer width and a normal area cannot look like it is
+  nested under a hub.
 - Pair/Unpair and moderator Kick/Ban actions sit on the right of each user row.
 - The player-count chip inside each area/room card is the collapse control: tap
   it to hide/show that area's user rows without leaving an empty button under
