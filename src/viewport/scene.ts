@@ -14,6 +14,7 @@ import { viewportState } from "./state";
 import { set_side } from "./utils/setSide";
 import { requestBuffer } from "../services/request";
 import { animationLength, animationLoops } from "../utils/calculatorHandler";
+import { applyLocalCharacterPreview } from "../ui/client/localCharacterPreview";
 
 const BAD_EFFECTS = new Set(["", "-", "none"]);
 
@@ -270,4 +271,6 @@ export const setScene = (chatmsg: ChatMsg) => {
   applyEffectsOverlay(fg, chatmsg.effects);
 
   charLayers.style.opacity = "1";
+  // Show this client's unsent WYSIWYG offset/zoom after its own message.
+  applyLocalCharacterPreview();
 };

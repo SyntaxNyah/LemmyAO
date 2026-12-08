@@ -105,6 +105,8 @@ const clampOffset = (value: number) => Math.min(100, Math.max(-100, Math.round(v
 const pointers = new Map<number, { x: number; y: number }>();
 let panPointer: number | null = null;
 let pinch: { distance: number; zoom: number } | null = null;
+/** Pins the preview transform: drag, wheel, pinch, sliders and reset do nothing. */
+const locked = ref(false);
 
 /** The same chatbox-floor pivot the courtroom uses, scaled to this canvas. */
 function previewPivot(): number | undefined {
@@ -122,7 +124,7 @@ function pointerDistance(): number {
 }
 
 function startPointer(event: PointerEvent) {
-  if (event.button !== 0 || !canvas.value || !persona.value) return;
+  if (locked.value || event.button !== 0 || !canvas.value || !persona.value) return;
   canvas.value.setPointerCapture(event.pointerId);
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (pointers.size === 1) {
@@ -135,7 +137,7 @@ function startPointer(event: PointerEvent) {
 }
 
 function movePointer(event: PointerEvent) {
-  if (!pointers.has(event.pointerId)) return;
+  if (locked.value || !pointers.has(event.pointerId)) return;
   const previous = pointers.get(event.pointerId)!;
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
@@ -165,6 +167,7 @@ function endPointer(event: PointerEvent) {
 }
 
 function setPreviewOffset(x: number, y: number) {
+  if (locked.value) return;
   const nextX = clampOffset(x);
   const nextY = clampOffset(y);
   if (nextX === draft.pair.offset.x && nextY === draft.pair.offset.y) return;
@@ -176,13 +179,13 @@ function setPreviewOffset(x: number, y: number) {
 
 function zoomPreview(event: WheelEvent) {
   // Ctrl+wheel is the shell's per-panel text size, not the character zoom.
-  if (event.ctrlKey || event.metaKey || !persona.value) return;
+  if (event.ctrlKey || event.metaKey || locked.value || !persona.value) return;
   applyZoom(zoom.value * Math.exp(-event.deltaY * 0.0015));
   pulseOffsetPreview();
 }
 
 function resetView() {
-  if (!persona.value) return;
+  if (locked.value || !persona.value) return;
   draft.pair.offset.x = 0;
   draft.pair.offset.y = 0;
   applyZoom(ZOOM_DEFAULT);
@@ -692,7 +695,7 @@ function pickBody(name: string) {
  */
 function applyZoom(value: number) {
   const current = persona.value;
-  if (!current) return;
+  if (locked.value || !current) return;
   const next = { ...current, zoom: clampZoom(value) };
   persona.value = next;
   live2dPreviewZoom.value = next.zoom ?? ZOOM_DEFAULT;
@@ -841,7 +844,7 @@ onBeforeUnmount(() => {
       </div>
 
       <p v-if="status" :class="error ? 'danger-text' : 'muted'" role="status" data-live2d-status>{{ status }}</p>
-      <div class="preview-stage">
+      <div class="preview-stage" :class="{ locked }">
         <canvas
           ref="canvas"
           class="preview"
@@ -850,6 +853,7 @@ onBeforeUnmount(() => {
           :data-live2d-preview-zoom="zoom"
           :data-live2d-preview-x="draft.pair.offset.x"
           :data-live2d-preview-y="draft.pair.offset.y"
+          :data-live2d-preview-locked="locked ? 'true' : 'false'"
           @pointerdown="startPointer"
           @pointermove="movePointer"
           @pointerup="endPointer"
@@ -864,7 +868,17 @@ onBeforeUnmount(() => {
       <p class="preview-hint muted">
         Drag to position, scroll or pinch to zoom. These are the values sent with your next
         IC message.
-        <button class="btn" type="button" data-live2d-view-reset @click="resetView">
+        <button
+          class="btn"
+          type="button"
+          data-live2d-lock
+          :aria-pressed="locked"
+          :class="{ 'btn-primary': locked }"
+          @click="locked = !locked"
+        >
+          {{ locked ? "Unlock offset & zoom" : "Lock offset & zoom" }}
+        </button>
+        <button class="btn" type="button" data-live2d-view-reset :disabled="locked" @click="resetView">
           Reset position &amp; zoom
         </button>
       </p>
@@ -881,6 +895,7 @@ onBeforeUnmount(() => {
             :max="ZOOM_MAX"
             step="5"
             :value="zoom"
+            :disabled="locked"
             data-live2d-zoom-range
             aria-label="Live2D zoom percent"
             @input="onZoomInput"
@@ -892,6 +907,7 @@ onBeforeUnmount(() => {
             :max="ZOOM_MAX"
             step="5"
             :value="zoom"
+            :disabled="locked"
             data-live2d-zoom
             aria-label="Live2D zoom percent (number)"
             @change="onZoomInput"
@@ -1194,6 +1210,11 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: radial-gradient(circle at 50% 35%, #1b2030, #0d1016 70%);
+}
+
+.preview-stage.locked .preview,
+.preview-stage.locked .preview:active {
+  cursor: default;
 }
 
 .preview {

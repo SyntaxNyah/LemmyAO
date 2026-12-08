@@ -117,8 +117,9 @@ pointing at the **Live2D tab** (next to Chatlog). The flow there:
    pivot. **Drag** to change the sent **Position** offset, **scroll** or
    **pinch** to change the sent **Zoom**; the readout shows `X%, Y% · N%`, and
    double-click or **Reset position & zoom** clears the offset and restores
-   100%. Body and overlay picks use the same track layout as IC — body on
-   track 0, one overlay per category above it — so the preview never stacks
+   100%, and **Lock offset & zoom** pins the preview so a stray drag or wheel
+   cannot move it. Body and overlay picks use the same track layout as IC — body
+   on track 0, one overlay per category above it — so the preview never stacks
    competing body animations.
 
 Body clips that carry the ShinyColors `loop_start` event follow the sender's
@@ -164,6 +165,12 @@ hidden, so two copies of the same animation cannot run at different phases or
 offsets. Wheel/pinch zoom changes in the Live2D preview update the ghost live
 without reloading its costume. Characters without a costume keep the 2D idle
 ghost. The ghost loads nothing while Live2D rendering is disabled.
+
+When the ghost fades, your own character in the viewport keeps the draft
+offset and zoom locally, so the preview is what you see even before you send a
+message. Other players still see your last sent values until the next message;
+the next message carries the draft to everyone. This local view only applies
+while the viewport is showing your own character.
 
 ### Disabling Live2D
 

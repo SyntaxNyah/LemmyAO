@@ -4,6 +4,7 @@ import { charLayer } from "../elements";
 import { viewportState } from "../state";
 import { getSpineController, existingSpineController, type SpineSlot } from "./index";
 import { SpineInfo, SpineState } from "./types";
+import { applyLocalCharacterPreview } from "../../ui/client/localCharacterPreview";
 
 /**
  * Applies one emote phase to the main (speaker) character slot for a spine
@@ -60,5 +61,7 @@ function setupSlot(
     // show() must finish before playEmote so the loop lands on the new skeleton.
     await controller.show(modelSpine);
     controller.playEmote(modelSpine);
+    // The controller may have only just loaded; apply the local draft again.
+    applyLocalCharacterPreview();
   });
 }

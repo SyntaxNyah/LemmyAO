@@ -151,11 +151,28 @@ export class SpineController {
       this.active.spine.position.set(panned.x, panned.y);
     }
     this.appliedOffset = { ...this.offset };
+    this.canvas.dataset.spineOffsetX = String(this.offset.x);
+    this.canvas.dataset.spineOffsetY = String(this.offset.y);
+    this.canvas.dataset.spineZoom = String(Math.round(this.zoom * 100));
   }
 
   /** The message's Position-pad offset, in percent of the stage. */
   setOffset(offset: { x?: number; y?: number } | null | undefined): void {
     this.offset = { x: Number(offset?.x ?? 0) || 0, y: Number(offset?.y ?? 0) || 0 };
+  }
+
+  /**
+   * Applies the unsent draft offset/zoom locally, so the viewport shows the
+   * WYSIWYG preview after a drag without waiting for a message. The next real
+   * message overwrites it through setOffset/show/playEmote.
+   */
+  setPreview(offset: { x?: number; y?: number } | null | undefined, zoomPercent?: number | null): void {
+    this.offset = { x: Number(offset?.x ?? 0) || 0, y: Number(offset?.y ?? 0) || 0 };
+    if (zoomPercent != null) {
+      const percent = Number(zoomPercent);
+      if (Number.isFinite(percent) && percent > 0) this.zoom = percent / 100;
+    }
+    this.resizeCanvas();
   }
 
   /**

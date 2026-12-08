@@ -572,6 +572,74 @@ describe("spine costumes", () => {
     expect(Number(await page.$eval("[data-live2d-zoom]", (el) => (el as HTMLInputElement).value))).toBe(100);
   }, 90000);
 
+  test("the unsent preview transform stays on the viewport rig", async () => {
+    const page = await openClient(browser, server, { stubs: costumeStubs() });
+    watchPage(page);
+    await joinAs(page, "Phoenix");
+    await page.$eval('[data-tab="live2d"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
+    await page.click('[data-tab="live2d"]');
+    await page.waitForFunction(() => document.querySelectorAll("[data-live2d-costume]").length >= 1);
+    await page.click('[data-live2d-costume="stand"]');
+    await page.waitForSelector('[data-live2d-body="talk"]', { timeout: 45000 });
+    await say(page, "preview me");
+    await page.waitForSelector("canvas.client_char_spine", { timeout: 45000 });
+    await page.waitForFunction(() => (document.querySelector("canvas.client_char_spine") as HTMLElement).dataset.spineOffsetY === "0");
+
+    const previewState = () =>
+      page.$eval("[data-live2d-preview]", (el) => {
+        const data = (el as HTMLElement).dataset;
+        return { zoom: Number(data.live2dPreviewZoom ?? ""), x: Number(data.live2dPreviewX ?? ""), y: Number(data.live2dPreviewY ?? "") };
+      });
+    const rigState = () =>
+      page.$eval("canvas.client_char_spine", (el) => {
+        const data = (el as HTMLElement).dataset;
+        return { zoom: Number(data.spineZoom ?? ""), x: Number(data.spineOffsetX ?? ""), y: Number(data.spineOffsetY ?? "") };
+      });
+
+    await page.$eval("[data-live2d-preview]", (el) => el.scrollIntoView({ block: "center" }));
+    const rect = await page.$eval("[data-live2d-preview]", (el) => {
+      const box = el.getBoundingClientRect();
+      return { left: box.left, top: box.top, width: box.width, height: box.height };
+    });
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx, cy - 60, { steps: 6 });
+    await page.waitForFunction(() => Number((document.querySelector("[data-live2d-preview]") as HTMLElement).dataset.live2dPreviewY) < 0);
+    const dragged = await previewState();
+    await page.mouse.up();
+    await page.waitForFunction(() => !document.querySelector(".ghost-layer"));
+    await page.waitForFunction(() => Number((document.querySelector("canvas.client_char_spine") as HTMLElement).dataset.spineOffsetY) < 0);
+    expect((await rigState()).y).toBe(dragged.y);
+
+    const zoomBefore = (await rigState()).zoom;
+    await page.mouse.move(cx, cy);
+    await page.mouse.wheel({ deltaY: -240 });
+    await page.waitForFunction((previous) => Number((document.querySelector("canvas.client_char_spine") as HTMLElement).dataset.spineZoom) > previous, {}, zoomBefore);
+
+    // Lock pins the preview: wheel and drag no longer change either side.
+    await page.click("[data-live2d-lock]");
+    expect(await page.$eval("[data-live2d-preview]", (el) => (el as HTMLElement).dataset.live2dPreviewLocked)).toBe("true");
+    const lockedPreview = await previewState();
+    const lockedRig = await rigState();
+    await page.mouse.move(cx, cy);
+    await page.mouse.wheel({ deltaY: -240 });
+    await page.mouse.down();
+    await page.mouse.move(cx, cy - 60, { steps: 4 });
+    await page.mouse.up();
+    expect(await previewState()).toEqual(lockedPreview);
+    expect(await rigState()).toEqual(lockedRig);
+    expect(await page.$eval("[data-live2d-view-reset]", (el) => (el as HTMLButtonElement).disabled)).toBe(true);
+    await page.click("[data-live2d-lock]");
+    await page.click("[data-live2d-view-reset]");
+    await page.waitForFunction(() => {
+      const data = (document.querySelector("[data-live2d-preview]") as HTMLElement).dataset;
+      return data.live2dPreviewZoom === "100" && data.live2dPreviewX === "0" && data.live2dPreviewY === "0";
+    });
+  }, 90000);
+
   test("pinching the Live2D preview on a phone changes the sent zoom", async () => {
     const page = await openClient(browser, server, {
       stubs: costumeStubs(),
