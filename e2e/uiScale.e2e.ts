@@ -44,7 +44,9 @@ describe("per-panel Ctrl+wheel text sizing", () => {
     const settings = '.panel[aria-label="Settings"]';
     const heading = `${settings} .section h3`;
     const before = await rect(page, heading);
+    const pageBefore = await page.evaluate(() => ({ width: innerWidth, dpr: devicePixelRatio }));
     await ctrlWheel(page, heading, -120);
+    expect(await page.evaluate(() => ({ width: innerWidth, dpr: devicePixelRatio }))).toEqual(pageBefore);
     await page.waitForFunction(
       (selector) => (document.querySelector(selector) as HTMLElement).style.getPropertyValue("--ui-scale") === "1.1",
       {},
