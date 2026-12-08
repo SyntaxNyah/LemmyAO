@@ -102,6 +102,20 @@ describe("per-panel Ctrl+wheel text sizing", () => {
     expect(await scaleOf(page, '.panel[aria-label="Settings"]')).toBe("1");
   });
 
+  test("a single long line wraps and grows the composer without a newline", async () => {
+    const page = await client();
+    const input = "#client_inputbox";
+    const before = await rect(page, input);
+    await page.type(input, "The quick brown fox jumps over the lazy dog. ".repeat(8));
+    await page.waitForFunction(
+      (selector) => (document.querySelector(selector) as HTMLTextAreaElement).clientHeight > 44,
+      {},
+      input,
+    );
+    expect((await rect(page, input)).height).toBeGreaterThan(before.height);
+    expect(await page.$eval(input, (el) => (el as HTMLTextAreaElement).value)).not.toContain(String.fromCharCode(10));
+  });
+
   test("the IC bar has its own text scale and grows, then scrolls at its cap", async () => {
     const page = await client();
     const input = "#client_inputbox";
