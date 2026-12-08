@@ -54,6 +54,7 @@ import {
 } from "../../spine/counterside";
 import ComboBox, { type ComboItem } from "../components/ComboBox.vue";
 import { settings, setSetting } from "../../core/settings";
+import { draft } from "../../core/commands";
 import {
   clampZoom,
   enzaIdFromPath,
@@ -68,6 +69,9 @@ import {
   type OverlayCategory,
   type SpinePersona,
 } from "../../spine/persona";
+import { chatboxFloorRatio } from "../../spine/zoom";
+import { holdOffsetPreview, pulseOffsetPreview } from "./offsetPreview";
+import { live2dPreviewZoom } from "./live2dPreview";
 import type { SpinePreview } from "../../spine/preview";
 
 // The Live2D tab: pick a ShinyColors costume and one body animation (+ any
@@ -94,49 +98,95 @@ let previewObserver: ResizeObserver | undefined;
 /** Guards against an old costume finishing after a newer choice. */
 let generation = 0;
 
-// Inspection camera for the preview canvas: drag pans, wheel zooms about the
-// cursor, double-click (or the button) recenters. It is local to this canvas;
-// the persona's sent zoom stays on the slider.
-let cameraPanId: number | null = null;
-let cameraPanX = 0;
-let cameraPanY = 0;
+// The preview is the IC stage at a smaller size: dragging updates the draft
+// Position offset, wheel/pinch update the sent zoom, and the offset ghost
+// appears in the viewport while adjusting.
+const clampOffset = (value: number) => Math.min(100, Math.max(-100, Math.round(value)));
+const pointers = new Map<number, { x: number; y: number }>();
+let panPointer: number | null = null;
+let pinch: { distance: number; zoom: number } | null = null;
 
-/** Canvas-space coordinates of a pointer/wheel event. */
-function previewPoint(event: MouseEvent): { x: number; y: number } {
+/** The same chatbox-floor pivot the courtroom uses, scaled to this canvas. */
+function previewPivot(): number | undefined {
+  const stage = document.querySelector<HTMLElement>(".viewport-frame");
+  const chatbox = document.getElementById("client_chatcontainer");
+  const ratio = stage ? chatboxFloorRatio(stage, chatbox) : undefined;
   const element = canvas.value;
-  if (!element) return { x: 0, y: 0 };
-  const rect = element.getBoundingClientRect();
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  return ratio === undefined || !element ? undefined : ratio * element.clientHeight;
 }
 
-function startCameraPan(event: PointerEvent) {
-  if (event.button !== 0 || !canvas.value) return;
+function pointerDistance(): number {
+  const points = [...pointers.values()];
+  if (points.length < 2) return 0;
+  return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+}
+
+function startPointer(event: PointerEvent) {
+  if (event.button !== 0 || !canvas.value || !persona.value) return;
   canvas.value.setPointerCapture(event.pointerId);
-  cameraPanId = event.pointerId;
-  cameraPanX = event.clientX;
-  cameraPanY = event.clientY;
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (pointers.size === 1) {
+    panPointer = event.pointerId;
+    holdOffsetPreview();
+  } else {
+    panPointer = null;
+    pinch = { distance: pointerDistance(), zoom: zoom.value };
+  }
 }
 
-function moveCameraPan(event: PointerEvent) {
-  if (cameraPanId !== event.pointerId) return;
-  preview?.panCamera(event.clientX - cameraPanX, event.clientY - cameraPanY);
-  cameraPanX = event.clientX;
-  cameraPanY = event.clientY;
+function movePointer(event: PointerEvent) {
+  if (!pointers.has(event.pointerId)) return;
+  const previous = pointers.get(event.pointerId)!;
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+  if (pointers.size >= 2) {
+    if (!pinch) pinch = { distance: pointerDistance(), zoom: zoom.value };
+    const distance = pointerDistance();
+    if (pinch && distance > 0 && pinch.distance > 0) {
+      applyZoom(pinch.zoom * (distance / pinch.distance));
+      pulseOffsetPreview();
+    }
+    return;
+  }
+
+  if (panPointer !== event.pointerId) return;
+  const rect = canvas.value?.getBoundingClientRect();
+  if (!rect || !rect.width || !rect.height) return;
+  const dx = ((event.clientX - previous.x) / rect.width) * 100;
+  const dy = ((event.clientY - previous.y) / rect.height) * 100;
+  setPreviewOffset(draft.pair.offset.x + dx, draft.pair.offset.y + dy);
 }
 
-function endCameraPan(event: PointerEvent) {
-  if (cameraPanId === event.pointerId) cameraPanId = null;
+function endPointer(event: PointerEvent) {
+  pointers.delete(event.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (pointers.size === 1) panPointer = [...pointers.keys()][0] ?? null;
+  if (!pointers.size) panPointer = null;
 }
 
-/** Wheel over the preview zooms the camera where the cursor points. */
-function zoomPreviewCamera(event: WheelEvent) {
-  const point = previewPoint(event);
-  preview?.zoomCamera(Math.exp(-event.deltaY * 0.0015), point.x, point.y);
+function setPreviewOffset(x: number, y: number) {
+  const nextX = clampOffset(x);
+  const nextY = clampOffset(y);
+  if (nextX === draft.pair.offset.x && nextY === draft.pair.offset.y) return;
+  draft.pair.offset.x = nextX;
+  draft.pair.offset.y = nextY;
+  preview?.setOffset({ x: nextX, y: nextY });
+  pulseOffsetPreview();
 }
 
-function resetCameraView() {
-  cameraPanId = null;
-  preview?.resetCamera();
+function zoomPreview(event: WheelEvent) {
+  if (!persona.value) return;
+  applyZoom(zoom.value * Math.exp(-event.deltaY * 0.0015));
+  pulseOffsetPreview();
+}
+
+function resetView() {
+  if (!persona.value) return;
+  draft.pair.offset.x = 0;
+  draft.pair.offset.y = 0;
+  applyZoom(ZOOM_DEFAULT);
+  preview?.setOffset({ x: 0, y: 0 });
+  pulseOffsetPreview();
 }
 
 const bodyAnimations = computed(() => animations.value.filter((a) => !overlayCategory(a.name)));
@@ -255,6 +305,7 @@ watch(
     status.value = "";
     error.value = false;
     persona.value = name ? loadPersona(name) : null;
+    live2dPreviewZoom.value = persona.value?.zoom ?? null;
     // A saved Nikke or Arknights costume reopens on its own source (that
     // source's manifest drives the picker); everything else keeps the
     // ShinyColors idol flow.
@@ -556,6 +607,7 @@ function toggleLive2d() {
   generation++;
   preview?.destroy();
   preview = null;
+  live2dPreviewZoom.value = null;
   // Stand any courtroom canvases down now; the next message uses sprites.
   window.dispatchEvent(new CustomEvent("live2d:disabled", { detail: "turned off in the Live2D tab" }));
 }
@@ -585,17 +637,20 @@ async function showPersona(selection: SpinePersona) {
       canvas.value,
       urls,
       clampZoom(selection.zoom ?? ZOOM_DEFAULT) / 100,
+      {
+        body: selection.body,
+        overlays: selection.overlays,
+        pivotY: previewPivot(),
+        offset: draft.pair.offset,
+      },
     );
     if (current !== generation) return;
     animations.value = result.animations;
     const available = new Set(result.animations.map((a) => a.name));
-    for (const name of result.checked) preview.toggle(name, false);
     const body = available.has(selection.body) ? selection.body : (resolveIdle(result.animations) ?? result.animations[0]?.name);
     const overlays = onePerCategory(
       selection.overlays.filter((name) => available.has(name) && overlayCategory(name)),
     );
-    if (body) preview.toggle(body, true);
-    for (const name of overlays) preview.toggle(name, true);
     const normalized: SpinePersona = {
       ...selection,
       body: body ?? "wait",
@@ -603,6 +658,7 @@ async function showPersona(selection: SpinePersona) {
       zoom: clampZoom(selection.zoom ?? ZOOM_DEFAULT),
     };
     persona.value = normalized;
+    live2dPreviewZoom.value = normalized.zoom ?? ZOOM_DEFAULT;
     if (character.value) savePersona(character.value.name, normalized);
     status.value = "";
     // Preview first: after picking a costume, scroll back to the top so the
@@ -623,9 +679,8 @@ async function showPersona(selection: SpinePersona) {
 function pickBody(name: string) {
   const current = persona.value;
   if (!current) return;
-  preview?.toggle(current.body, false);
-  preview?.toggle(name, true);
   const next = { ...current, body: name };
+  preview?.setMix(name, next.overlays);
   persona.value = next;
   if (character.value) savePersona(character.value.name, next);
 }
@@ -639,6 +694,7 @@ function applyZoom(value: number) {
   if (!current) return;
   const next = { ...current, zoom: clampZoom(value) };
   persona.value = next;
+  live2dPreviewZoom.value = next.zoom ?? ZOOM_DEFAULT;
   if (character.value) savePersona(character.value.name, next);
   preview?.setZoom(next.zoom! / 100);
 }
@@ -655,11 +711,10 @@ function pickOverlay(category: OverlayCategory, name: string) {
   if (!current) return;
   const previous = current.overlays.find((overlay) => overlayCategory(overlay) === category);
   if (previous === name) return;
-  if (previous) preview?.toggle(previous, false);
-  if (name) preview?.toggle(name, true);
   const overlays = current.overlays.filter((overlay) => overlayCategory(overlay) !== category);
   if (name) overlays.push(name);
   const next = { ...current, overlays };
+  preview?.setMix(next.body, overlays);
   persona.value = next;
   if (character.value) savePersona(character.value.name, next);
 }
@@ -671,6 +726,7 @@ function clearPersona() {
   preview?.clear();
   animations.value = [];
   persona.value = null;
+  live2dPreviewZoom.value = null;
   if (character.value) savePersona(character.value.name, null);
   status.value = "Back to sprite emotes for this character.";
   error.value = false;
@@ -683,11 +739,18 @@ function scrollToPreview() {
   panelEl.value?.closest<HTMLElement>(".panel")?.scrollTo({ top: 0 });
 }
 
+watch(
+  () => [draft.pair.offset.x, draft.pair.offset.y] as const,
+  ([x, y]) => preview?.setOffset({ x, y }),
+);
+
 watch(canvas, (element) => {
   previewObserver?.disconnect();
   if (!element) return;
   previewObserver = new ResizeObserver(() => {
-    if (canvas.value) preview?.resize(canvas.value.clientWidth, canvas.value.clientHeight);
+    if (!canvas.value) return;
+    preview?.setPivot(previewPivot());
+    preview?.resize(canvas.value.clientWidth, canvas.value.clientHeight);
   });
   previewObserver.observe(element);
 });
@@ -777,21 +840,32 @@ onBeforeUnmount(() => {
       </div>
 
       <p v-if="status" :class="error ? 'danger-text' : 'muted'" role="status" data-live2d-status>{{ status }}</p>
-      <canvas
-        ref="canvas"
-        class="preview"
-        aria-label="Live2D preview (drag to pan, scroll to zoom)"
-        data-live2d-preview
-        @pointerdown="startCameraPan"
-        @pointermove="moveCameraPan"
-        @pointerup="endCameraPan"
-        @pointercancel="endCameraPan"
-        @wheel.prevent="zoomPreviewCamera"
-        @dblclick="resetCameraView"
-      ></canvas>
-      <p class="camera-hint muted">
-        Drag to pan, scroll to zoom. The camera is preview-only — the sent zoom is the slider below.
-        <button class="btn" type="button" data-live2d-view-reset @click="resetCameraView">Reset view</button>
+      <div class="preview-stage">
+        <canvas
+          ref="canvas"
+          class="preview"
+          aria-label="Live2D preview (drag to position, scroll or pinch to zoom)"
+          data-live2d-preview
+          :data-live2d-preview-zoom="zoom"
+          :data-live2d-preview-x="draft.pair.offset.x"
+          :data-live2d-preview-y="draft.pair.offset.y"
+          @pointerdown="startPointer"
+          @pointermove="movePointer"
+          @pointerup="endPointer"
+          @pointercancel="endPointer"
+          @wheel.prevent="zoomPreview"
+          @dblclick="resetView"
+        ></canvas>
+        <span class="preview-readout" data-live2d-preview-readout>
+          {{ draft.pair.offset.x }}%, {{ draft.pair.offset.y }}% · {{ zoom }}%
+        </span>
+      </div>
+      <p class="preview-hint muted">
+        Drag to position, scroll or pinch to zoom. These are the values sent with your next
+        IC message.
+        <button class="btn" type="button" data-live2d-view-reset @click="resetView">
+          Reset position &amp; zoom
+        </button>
       </p>
       <section v-if="persona" class="group">
         <h3>
@@ -1109,13 +1183,23 @@ onBeforeUnmount(() => {
   gap: 4px;
 }
 
-.preview {
-  display: block;
-  width: 100%;
-  height: 260px;
+.preview-stage {
+  position: relative;
+  flex: none;
+  width: min(100%, calc(320px * var(--aspect, 1.3333)));
+  aspect-ratio: var(--aspect, 1.3333);
+  margin: 0 auto;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: radial-gradient(circle at 50% 35%, #1b2030, #0d1016 70%);
+}
+
+.preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: transparent;
   cursor: grab;
   touch-action: none;
 }
@@ -1124,7 +1208,20 @@ onBeforeUnmount(() => {
   cursor: grabbing;
 }
 
-.camera-hint {
+.preview-readout {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.preview-hint {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

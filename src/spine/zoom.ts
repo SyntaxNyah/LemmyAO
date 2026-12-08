@@ -38,6 +38,27 @@ export function zoomAboutPivot(
 }
 
 /**
+ * The chatbox's top edge as a fraction of the stage height. Shared by the
+ * courtroom and the Live2D preview so both frame a persona identically.
+ * Clamped into the visible band so odd layouts still yield a sane pivot.
+ */
+export function chatboxFloorRatio(
+  stage: HTMLElement,
+  chatbox: HTMLElement | null = typeof document === "undefined"
+    ? null
+    : document.getElementById("client_chatcontainer"),
+  height = stage.clientHeight || stage.getBoundingClientRect().height || 0,
+): number | undefined {
+  if (!height || !chatbox) return undefined;
+  const boxRect = chatbox.getBoundingClientRect();
+  if (!Number.isFinite(boxRect.height) || boxRect.height <= 0) return undefined;
+  const stageRect = stage.getBoundingClientRect();
+  const floor = boxRect.top - stageRect.top;
+  if (!Number.isFinite(floor)) return undefined;
+  return Math.min(1, Math.max(0.4, floor / height));
+}
+
+/**
  * The chatbox's top edge in canvas pixels: the visible bottom of the stage.
  * Persona zoom pivots on this line instead of the canvas bottom, which sits
  * behind the textbox — otherwise the first stretch of zoom happens where
@@ -54,15 +75,8 @@ export function chatboxFloor(
     : document.getElementById("client_chatcontainer"),
 ): number | undefined {
   const height = canvas.clientHeight || (canvas as HTMLCanvasElement).height || 0;
-  if (!height || !chatbox) return undefined;
-  const boxRect = chatbox.getBoundingClientRect();
-  if (!Number.isFinite(boxRect.height) || boxRect.height <= 0) return undefined;
-  const canvasRect = canvas.getBoundingClientRect();
-  const floor = boxRect.top - canvasRect.top;
-  if (!Number.isFinite(floor)) return undefined;
-  // Clamp inside the canvas: a collapsed or odd layout still yields a sane
-  // pivot rather than pinning the zoom off-screen.
-  return Math.min(height, Math.max(height * 0.4, floor));
+  const ratio = chatboxFloorRatio(canvas, chatbox, height);
+  return ratio === undefined ? undefined : ratio * height;
 }
 
 /**

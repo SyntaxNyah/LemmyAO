@@ -6,6 +6,7 @@ import { draft } from "../../core/commands";
 import { buildEmoteUrls } from "../../utils/emoteUrls";
 import { resolveGhostCostume, type GhostCostume } from "../../spine/ghost";
 import { chatboxFloor } from "../../spine/zoom";
+import { live2dPreviewZoom } from "./live2dPreview";
 import type { SpinePreview } from "../../spine/preview";
 
 const EMOTE_EXTENSIONS = [".gif", ".png", ".apng", ".webp", ".webp.static"];
@@ -63,8 +64,9 @@ async function loadCostume() {
     resolved = null;
   }
   if (token !== generation) return;
-  costume.value = resolved;
   if (!resolved) return;
+  const zoom = live2dPreviewZoom.value ?? resolved.zoom;
+  costume.value = { ...resolved, zoom };
 
   // The canvas mounts once `useSpine` flips; render into it on the next tick.
   await nextTick();
@@ -74,7 +76,7 @@ async function loadCostume() {
     const { SpinePreview: Preview } = await import("../../spine/preview");
     if (token !== generation) return;
     preview ??= new Preview();
-    await preview.show(element, resolved.urls, resolved.zoom / 100, {
+    await preview.show(element, resolved.urls, zoom / 100, {
       body: resolved.body,
       overlays: resolved.overlays,
       // The layer is the untranslated stage box, like the courtroom slot.
@@ -139,6 +141,14 @@ watch(
   () => [draft.pair.offset.x, draft.pair.offset.y] as const,
   ([x, y]) => preview?.setOffset({ x, y }),
 );
+
+// Wheel/pinch in the Live2D tab changes the sent zoom; keep the ghost in sync
+// without reloading its costume.
+watch(live2dPreviewZoom, (zoom) => {
+  if (zoom == null || !costume.value) return;
+  costume.value = { ...costume.value, zoom };
+  preview?.setZoom(zoom / 100);
+});
 </script>
 
 <template>
@@ -176,7 +186,7 @@ watch(
   position: absolute;
   width: 100%;
   height: 100%;
-  opacity: 0.45;
+  opacity: 0.7;
   filter: drop-shadow(0 0 2px var(--accent));
 }
 

@@ -219,7 +219,7 @@ onUnmounted(() => {
     >
       <div v-if="t.id === 'viewport'" class="viewport-panel">
         <div class="viewport-box">
-          <div class="viewport-frame">
+          <div class="viewport-frame" :class="{ 'offset-previewing': offsetPreview }">
             <div :ref="setViewportHost" class="legacy viewport"></div>
             <OffsetGhost v-if="offsetPreview" />
             <VoiceSpeakers />
@@ -341,6 +341,15 @@ onUnmounted(() => {
 .viewport-frame {
   position: relative;
   width: min(100cqw, 100cqh * var(--aspect));
+}
+
+/* While the offset ghost is visible it is the only animated character: the
+   live rig underneath would otherwise play the same animation at a different
+   phase/offset (the double-animation overlay bug). */
+.viewport-frame.offset-previewing :deep(.client_char_spine),
+.viewport-frame.offset-previewing :deep(.client_char_3d),
+.viewport-frame.offset-previewing :deep(.client_char > img) {
+  visibility: hidden;
 }
 
 /* The full courtroom view is three screens wide and pans inside the frame. */

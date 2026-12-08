@@ -4,6 +4,7 @@ import {
   CAMERA_ZOOM_MIN,
   cameraTransform,
   chatboxFloor,
+  chatboxFloorRatio,
   clampCameraZoom,
   panSpineTransform,
   zoomAboutPivot,
@@ -159,5 +160,37 @@ describe("zoomSpineTransform", () => {
     expect(zoomSpineTransform(FIT, BOUNDS, 0)).toEqual(FIT);
     expect(zoomSpineTransform(FIT, BOUNDS, -2)).toEqual(FIT);
     expect(zoomSpineTransform(FIT, BOUNDS, Number.NaN)).toEqual(FIT);
+  });
+});
+
+describe("chatboxFloorRatio", () => {
+  test("returns the floor position as a fraction of the stage", () => {
+    const stage = document.createElement("div");
+    place(stage, 100, 400);
+    const chatbox = document.createElement("div");
+    place(chatbox, 300, 80);
+    expect(chatboxFloorRatio(stage, chatbox)).toBe(0.5);
+  });
+
+  test("clamps into the visible band", () => {
+    const stage = document.createElement("div");
+    place(stage, 0, 400);
+    const high = document.createElement("div");
+    place(high, 10, 80);
+    expect(chatboxFloorRatio(stage, high)).toBe(0.4);
+    const low = document.createElement("div");
+    place(low, 900, 80);
+    expect(chatboxFloorRatio(stage, low)).toBe(1);
+  });
+
+  test("missing layout has no ratio", () => {
+    const stage = document.createElement("div");
+    place(stage, 0, 0);
+    const chatbox = document.createElement("div");
+    place(chatbox, 100, 50);
+    expect(chatboxFloorRatio(stage, chatbox)).toBeUndefined();
+    const visible = document.createElement("div");
+    place(visible, 0, 400);
+    expect(chatboxFloorRatio(visible, null)).toBeUndefined();
   });
 });

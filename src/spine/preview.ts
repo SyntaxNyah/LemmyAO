@@ -124,6 +124,15 @@ export class SpinePreview {
     }
   }
 
+  /**
+   * Replaces the body + overlay mix without reloading the skeleton. Mirrors the
+   * courtroom: one body on track 0 and one overlay per category above it, so
+   * preview and IC never stack competing body animations.
+   */
+  setMix(body: string | null, overlays: readonly string[]): void {
+    this.playMix(body, overlays);
+  }
+
   /** Changes the zoom factor (1 = 100%) and re-fits the current skeleton. */
   setZoom(zoom: number): void {
     this.zoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;

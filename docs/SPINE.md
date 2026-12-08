@@ -112,10 +112,14 @@ pointing at the **Live2D tab** (next to Chatlog). The flow there:
    groups; they merge cleanly with the body,
 4. the preview follows your picks — including the **Zoom** slider/number
    (50–999%, default 100%); `wait` stays the idle state. Picking another
-   costume resets the zoom to 100%. The preview has an inspection camera for
-   faces and gestures: **drag** to pan, **scroll** to zoom about the cursor
-   (25–800%), double-click or **Reset view** to recenter. The camera is local
-   to the preview — the zoom that gets sent is still the slider's.
+   costume resets the zoom to 100%. The preview is the IC stage at a smaller
+   size: it uses the shell's aspect ratio and the same chatbox-top floor
+   pivot. **Drag** to change the sent **Position** offset, **scroll** or
+   **pinch** to change the sent **Zoom**; the readout shows `X%, Y% · N%`, and
+   double-click or **Reset position & zoom** clears the offset and restores
+   100%. Body and overlay picks use the same track layout as IC — body on
+   track 0, one overlay per category above it — so the preview never stacks
+   competing body animations.
 
 Body clips that carry the ShinyColors `loop_start` event follow the sender's
 **Preanim** checkbox in the IC options: ticked, the intro plays and the clip
@@ -147,16 +151,19 @@ choice and puts the character back on normal sprites.
 
 ### Offset preview
 
-While the Position pad is being adjusted, the viewport shows a ghost of the
-character at the draft offset. For spine characters that ghost is the actual
-rig — the persona costume (or the char.ini model) is loaded into a throwaway
-canvas and framed exactly like the courtroom: same fit, same chatbox-top zoom
-pivot, same offset pan and flip — so the zoom can be judged before sending a
-message. Like the courtroom canvas, the ghost canvas always covers the whole
-stage and the offset is a render pan inside it; moving the canvas itself would
-slide its drawing edge into the rig and cut it (the old "lobotomy" slice).
-Characters without a costume keep the 2D idle ghost. The ghost loads nothing
-while Live2D rendering is disabled.
+While the Position pad or the Live2D preview is being adjusted, the viewport
+shows a ghost of the character at the draft offset. For spine characters that
+ghost is the actual rig — the persona costume (or the char.ini model) is loaded
+into a throwaway canvas and framed exactly like the courtroom: same fit, same
+chatbox-top zoom pivot, same offset pan and flip — so the zoom can be judged
+before sending a message. Like the courtroom canvas, the ghost canvas always
+covers the whole stage and the offset is a render pan inside it; moving the
+canvas itself would slide its drawing edge into the rig and cut it (the old
+"lobotomy" slice). While the ghost is visible the live rig underneath is
+hidden, so two copies of the same animation cannot run at different phases or
+offsets. Wheel/pinch zoom changes in the Live2D preview update the ghost live
+without reloading its costume. Characters without a costume keep the 2D idle
+ghost. The ghost loads nothing while Live2D rendering is disabled.
 
 ### Disabling Live2D
 
@@ -299,8 +306,8 @@ MS packet separates its fields with `#`), and the wire payload is
 building chibis offer `Default`, `Interact`, `Move`, `Relax`, `Sit`, `Sleep`
 (`Default` is the idle), illustrations offer `Start`/`Idle`/`Interact`/
 `Special`, and enemies their battle clips. There are no overlay clips, so the
-overlay rows stay hidden. The offset-pad ghost and the Live2D preview camera
-work exactly as they do for the other sources.
+overlay rows stay hidden. The offset-pad ghost and the Live2D preview work
+exactly as they do for the other sources.
 
 Assets belong to HYPERGRYPH; the repository is a community extraction for
 study. Only the manifest and the model files are fetched - nothing is vendored
@@ -337,8 +344,8 @@ The persona path is `counter/<bundle>/<variant>` and the wire payload is
 `sc:counter/<bundle>/<variant>:<body>*<zoom>`. Bodies come from the skeleton
 (`ASTAND` is the idle, plus `RUN`, `ATTACK1`, damage clips, trophy/effect
 clips). Model lookup is case-insensitive because AO lowercases the emote
-field on the way back. The offset-pad ghost and the preview camera work as for
-every other source. Clients that do not support personas show the missing
+field on the way back. The offset-pad ghost and the preview work as for every
+other source. Clients that do not support personas show the missing
 sprite (no crash), and a client with Live2D disabled renders the character's
 2D emote instead. Assets belong to NEXON/Studiobside; the archive is community
 storage for study.
