@@ -102,18 +102,44 @@ describe("per-panel Ctrl+wheel text sizing", () => {
     expect(await scaleOf(page, '.panel[aria-label="Settings"]')).toBe("1");
   });
 
-  test("a single long line wraps and grows the composer without a newline", async () => {
+  test("a wrapped line grows the composer downward and keeps the stage height", async () => {
     const page = await client();
     const input = "#client_inputbox";
     const before = await rect(page, input);
+    const stageBefore = await rect(page, ".viewport-frame");
+    const optionsBefore = await rect(page, '.panel[aria-label="IC Options"]');
     await page.type(input, "The quick brown fox jumps over the lazy dog. ".repeat(8));
     await page.waitForFunction(
       (selector) => (document.querySelector(selector) as HTMLTextAreaElement).clientHeight > 44,
       {},
       input,
     );
-    expect((await rect(page, input)).height).toBeGreaterThan(before.height);
+    const after = await rect(page, input);
+    const stageAfter = await rect(page, ".viewport-frame");
+    const optionsAfter = await rect(page, '.panel[aria-label="IC Options"]');
+    expect(after.height).toBeGreaterThan(before.height);
+    expect(after.top).toBeCloseTo(before.top, 0);
+    expect(after.bottom).toBeGreaterThan(before.bottom + 10);
+    expect(Math.abs(stageAfter.height - stageBefore.height)).toBeLessThan(2);
+    expect(optionsAfter.top).toBeGreaterThan(optionsBefore.top + 10);
     expect(await page.$eval(input, (el) => (el as HTMLTextAreaElement).value)).not.toContain(String.fromCharCode(10));
+  });
+
+  test("Ctrl+wheel over the IC view resizes only its text, never the page", async () => {
+    const page = await client();
+    const input = "#client_inputbox";
+    const font = () => page.$eval(input, (el) => Number.parseFloat(getComputedStyle(el).fontSize));
+    const pageState = () => page.evaluate(() => ({ width: innerWidth, dpr: devicePixelRatio }));
+    const beforeFont = await font();
+    const beforePage = await pageState();
+    await ctrlWheel(page, '.panel[aria-label="Viewport"] .viewport-box', -120);
+    await page.waitForFunction((selector) => {
+      const form = (document.querySelector(selector) as HTMLElement).closest(".ic-input") as HTMLElement;
+      return form.style.getPropertyValue("--ui-scale") === "1.1";
+    }, {}, input);
+    expect(await font()).toBeGreaterThan(beforeFont);
+    expect(await pageState()).toEqual(beforePage);
+    expect(await page.$eval('.panel[aria-label="Viewport"] > .viewport-panel', (el) => getComputedStyle(el).zoom)).toBe("1");
   });
 
   test("the IC bar has its own text scale and grows, then scrolls at its cap", async () => {

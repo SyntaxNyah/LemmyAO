@@ -120,6 +120,8 @@ describe("phone", () => {
     const page = await onPhone();
     const input = "#client_inputbox";
     const before = await rect(page, input);
+    const stageBefore = await rect(page, ".viewport-frame");
+    const tabsBefore = await rect(page, ".portrait-tabs");
     await page.$eval(input, (el) => {
       const area = el as HTMLTextAreaElement;
       area.value = Array.from({ length: 40 }, (_, i) => `line ${i}`).join(String.fromCharCode(10));
@@ -131,6 +133,8 @@ describe("phone", () => {
     }, {}, input);
     expect((await rect(page, input)).height).toBeGreaterThan(before.height);
     expect((await rect(page, input)).height).toBeLessThanOrEqual(321);
+    expect(Math.abs((await rect(page, ".viewport-frame")).height - stageBefore.height)).toBeLessThan(2);
+    expect((await rect(page, ".portrait-tabs")).top).toBeGreaterThan(tabsBefore.top + 10);
 
     // Focusing is what a real keyboard does; it also suppresses the rotation heuristic.
     await page.focus(input);

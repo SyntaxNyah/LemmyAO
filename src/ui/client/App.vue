@@ -72,6 +72,8 @@ function slotOf(tab: TabId): string | null {
 }
 
 const shell = ref<HTMLElement>();
+/** Extra composer height beyond one line; it grows downward into the layout. */
+const icExtra = ref(0);
 const slotEls = new Map<string, HTMLElement>();
 const slotRects = reactive<Record<string, { left: number; top: number; width: number; height: number }>>({});
 let slotObserver: ResizeObserver | undefined;
@@ -112,11 +114,31 @@ function slotRef(key: string) {
   return fn;
 }
 
+/** True when a panel sits directly under the viewport and would be pushed by it. */
+function isBelowViewport(tab: TabId, rect: { left: number; top: number; width: number; height: number }): boolean {
+  const viewportKey = slotOf("viewport");
+  if (!viewportKey || tab === "viewport") return false;
+  const viewport = slotRects[viewportKey];
+  if (!viewport) return false;
+  const overlaps = rect.left < viewport.left + viewport.width && rect.left + rect.width > viewport.left;
+  return overlaps && rect.top >= viewport.top + viewport.height - 1;
+}
+
 function panelStyle(tab: TabId) {
   const key = slotOf(tab);
   const rect = key ? slotRects[key] : undefined;
   if (!rect) return { display: "none" };
-  return { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` };
+  let top = rect.top;
+  let height = rect.height;
+  const extra = isLandscape.value ? icExtra.value : 0;
+  if (extra > 0) {
+    if (tab === "viewport") height += extra;
+    else if (isBelowViewport(tab, rect)) {
+      top += extra;
+      height = Math.max(0, height - extra);
+    }
+  }
+  return { left: `${rect.left}px`, top: `${top}px`, width: `${rect.width}px`, height: `${height}px` };
 }
 
 watch(
@@ -154,7 +176,11 @@ const screenEdge = computed(() => {
 });
 
 const layoutVars = computed(() => {
-  const vars: Record<string, string> = { "--aspect": settings.widescreen ? `${16 / 9}` : `${4 / 3}` };
+  const vars: Record<string, string> = {
+    "--aspect": settings.widescreen ? `${16 / 9}` : `${4 / 3}`,
+    // The composer grows downward; portrait reserves that space in its viewport row.
+    "--ic-extra": `${icExtra.value}px`,
+  };
   if (portraitViewport()) vars["--viewport-height"] = `${portraitViewport() * 100}dvh`;
   return vars;
 });
@@ -193,6 +219,8 @@ function growICInput() {
   input.style.height = "auto";
   input.style.height = `${Math.min(input.scrollHeight, limit)}px`;
   input.style.overflowY = input.scrollHeight > limit ? "auto" : "hidden";
+  const min = Number.parseFloat(getComputedStyle(input).minHeight);
+  icExtra.value = Number.isFinite(min) && min > 0 ? Math.max(0, Math.round(input.offsetHeight - min)) : 0;
 }
 
 /** Enter sends like the old single-line input; Shift+Enter inserts a newline. */
@@ -225,10 +253,10 @@ function onUiScaleWheel(event: WheelEvent) {
   if (!event.ctrlKey && !event.metaKey) return;
   const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
   if (!delta) return;
-  const zone = zoneAt(event.target);
-  if (!zone) return;
+  // Never let Ctrl+wheel turn into browser page zoom. Outside a zone it is a no-op.
   event.preventDefault();
-  stepUiScale(zone, delta < 0 ? 1 : -1);
+  const zone = zoneAt(event.target);
+  if (zone) stepUiScale(zone, delta < 0 ? 1 : -1);
 }
 
 const scaleOfPanel = (id: TabId) => (id === "viewport" ? undefined : uiScaleStyle(id));
@@ -291,6 +319,7 @@ onUnmounted(() => {
       class="panel"
       :style="[panelStyle(t.id), scaleOfPanel(t.id)]"
       :data-ui-scale="zoneOfPanel(t.id)"
+      :data-ui-wheel-zone="t.id === 'viewport' ? 'ic' : undefined"
       role="tabpanel"
       :aria-label="t.label"
     >
@@ -402,7 +431,7 @@ onUnmounted(() => {
 /* Room for the viewport and the message bar; the panel shows both. */
 .portrait-viewport {
   grid-area: viewport;
-  height: calc(min(100vw / var(--aspect), var(--viewport-height, 55dvh)) + 52px);
+  height: calc(min(100vw / var(--aspect), var(--viewport-height, 55dvh)) + 52px + var(--ic-extra, 0px));
 }
 
 .viewport-panel {

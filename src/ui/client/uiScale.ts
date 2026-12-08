@@ -102,7 +102,9 @@ export function stepUiScale(zone: UiScaleZone, direction: 1 | -1): number {
 
 /** The zone under an event target, so nested controls resize their whole panel. */
 export function zoneAt(target: EventTarget | null): UiScaleZone | undefined {
-  const zone = target instanceof Element ? target.closest<HTMLElement>("[data-ui-scale]")?.dataset.uiScale : undefined;
+  const el =
+    target instanceof Element ? target.closest<HTMLElement>("[data-ui-scale], [data-ui-wheel-zone]") : null;
+  const zone = el?.dataset.uiScale ?? el?.dataset.uiWheelZone;
   return zone && isZone(zone) ? zone : undefined;
 }
 
