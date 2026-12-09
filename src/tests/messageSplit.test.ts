@@ -51,6 +51,15 @@ describe("outgoing IC queue", () => {
     expect(queue.pending).toBe(0);
   });
 
+  test("separate messages don't inherit the split delay", () => {
+    const sent: string[] = [];
+    const queue = new ICQueue<string>((item) => sent.push(item));
+    queue.enqueue(["first"], 5000);
+    queue.enqueue(["second"], 5000);
+    expect(sent).toEqual(["first", "second"]);
+    expect(queue.pending).toBe(0);
+  });
+
   test("clear cancels the rest", async () => {
     const sent: string[] = [];
     const queue = new ICQueue<string>((item) => sent.push(item));
