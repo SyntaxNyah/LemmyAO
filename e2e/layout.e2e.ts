@@ -221,11 +221,16 @@ describe("landscape layout", () => {
     }
   });
 
-  test("exporting includes favourites only when the box is ticked", async () => {
+  test("exporting includes favourites and wardrobe only when the box is ticked", async () => {
     const page = await editing();
     await openCharacterPicker(page);
     await starCharacter(page, "Edgeworth");
     await starCharacter(page, "test3d");
+    await page.click("[data-wardrobe-open]");
+    await page.waitForSelector("[data-wardrobe]");
+    await page.type('input[aria-label="New folder name"]', "Export test");
+    await page.click("[data-add-folder]");
+    await settle(100);
     await page.click('.sheet [aria-label="Spectate"]');
     await page.waitForFunction(() => !document.querySelector(".sheet"));
     await page.click('[data-tab="settings"]');
@@ -238,7 +243,9 @@ describe("landscape layout", () => {
         return (label!.querySelector("input") as HTMLInputElement).checked;
       });
     expect(await included()).toBe(false);
-    expect((await exportedLayout(page)).favouriteCharacters).toBeUndefined();
+    const lean = await exportedLayout(page);
+    expect(lean.favouriteCharacters).toBeUndefined();
+    expect(lean.wardrobe).toBeUndefined();
 
     await page.evaluate(() => {
       const label = [...document.querySelectorAll("label.check")].find(
@@ -247,7 +254,9 @@ describe("landscape layout", () => {
       (label!.querySelector("input") as HTMLInputElement).click();
     });
     expect(await included()).toBe(true);
-    expect((await exportedLayout(page)).favouriteCharacters).toEqual(["edgeworth", "test3d"]);
+    const full = await exportedLayout(page);
+    expect(full.favouriteCharacters).toEqual(["edgeworth", "test3d"]);
+    expect(full.wardrobe.folders[0].name).toBe("Export test");
   });
 
   test("importing a layout applies its favourites and pins them in file order", async () => {

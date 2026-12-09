@@ -1,6 +1,7 @@
 import { computed, reactive, ref } from "vue";
-import { settings, setFavouriteCharacters, setSetting } from "../../core/settings";
+import { getFavouriteCharacters, settings, setFavouriteCharacters, setSetting } from "../../core/settings";
 import { state } from "../../core/state";
+import { setWardrobe, wardrobeCharacters } from "../../core/wardrobe";
 import { loadLayout, type GroupRef, type PanelLayout, type Side } from "./panelLayout";
 import type { TabId } from "./tabs";
 import { parseLayoutFile, type LayoutFile } from "./layoutFile";
@@ -53,10 +54,14 @@ export function applyLayoutText(text: string): LayoutFile {
   draftPanels.value = null;
   setSetting("panelLayout", JSON.stringify(file.panelLayout));
   setSetting("layoutViewportPortrait", file.layoutViewportPortrait);
-  // A file exported without favourites leaves the current list alone.
-  if (file.favouriteCharacters !== undefined) {
-    setFavouriteCharacters(state.server.assetHost, file.favouriteCharacters);
+  // A file exported without favourites leaves the current list alone. Folder
+  // members are favourites too, even in a hand-made wardrobe file.
+  if (file.favouriteCharacters !== undefined || file.wardrobe !== undefined) {
+    const next = new Set(file.favouriteCharacters ?? getFavouriteCharacters(state.server.assetHost));
+    if (file.wardrobe) for (const name of wardrobeCharacters(file.wardrobe)) next.add(name);
+    setFavouriteCharacters(state.server.assetHost, next);
   }
+  if (file.wardrobe !== undefined) setWardrobe(state.server.assetHost, file.wardrobe);
   mirrorLayout(file.panelLayout, file.layoutViewportPortrait);
   return file;
 }

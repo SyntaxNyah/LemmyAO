@@ -5,6 +5,7 @@ import { defaultLayout, flatTabs, loadLayout, moveTab, type PanelLayout } from "
 import { DEFAULT_TABS } from "../ui/client/tabs";
 import { applyLayoutText } from "../ui/client/layout";
 import { layoutFileData, layoutFileFor, layoutFileText, parseLayoutFile } from "../ui/client/layoutFile";
+import { emptyWardrobe, getWardrobe } from "../core/wardrobe";
 
 const ALL = DEFAULT_TABS.map((tab) => tab.id);
 const sorted = (layout: PanelLayout) => flatTabs(layout).sort();
@@ -62,6 +63,26 @@ describe("layout files", () => {
 
     applyLayoutText(JSON.stringify(layoutFileFor(custom(), 0, ["Phoenix", "test3d"])));
     expect([...getFavouriteCharacters("https://a.example/")]).toEqual(["phoenix", "test3d"]);
+  });
+
+  test("a wardrobe travels with the favourites export and is restored on import", () => {
+    state.server.assetHost = "https://a.example/";
+    const wardrobe = {
+      ...emptyWardrobe("custom"),
+      folders: [{ id: "heroes", name: "Heroes", color: "#ff8f5e", characters: ["phoenix", "edgeworth"] }],
+    };
+    const file = layoutFileFor(custom(), 0, ["maya"], wardrobe);
+    expect(file.wardrobe).toEqual(wardrobe);
+
+    const parsed = parseLayoutFile(JSON.stringify(file));
+    expect(parsed.wardrobe?.folders[0]).toMatchObject({ name: "Heroes", color: "#ff8f5e" });
+    applyLayoutText(JSON.stringify(file));
+    expect(getWardrobe("https://a.example/").folders[0].characters).toEqual(["phoenix", "edgeworth"]);
+    expect([...getFavouriteCharacters("https://a.example/")]).toEqual(["maya", "phoenix", "edgeworth"]);
+  });
+
+  test("a malformed wardrobe is ignored", () => {
+    expect(parseLayoutFile(JSON.stringify({ ...layoutFileData(), wardrobe: "nope" })).wardrobe).toBeUndefined();
   });
 
   test("a malformed favourites list is ignored", () => {

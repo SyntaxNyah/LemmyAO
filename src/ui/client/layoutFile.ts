@@ -1,4 +1,5 @@
 import { settings } from "../../core/settings";
+import { normalizeWardrobe, type WardrobeData } from "../../core/wardrobe";
 import { loadLayout, normalize, type PanelLayout } from "./panelLayout";
 import { DEFAULT_TABS } from "./tabs";
 
@@ -19,6 +20,8 @@ export interface LayoutFile {
    * them out, so an older or deliberately lean file never clears them.
    */
   favouriteCharacters?: string[];
+  /** Favourite folders/colors/sort for the current server; only with favourites. */
+  wardrobe?: WardrobeData;
 }
 
 const TABS = new Set<string>(DEFAULT_TABS.map((tab) => tab.id));
@@ -59,7 +62,9 @@ export function layoutFileFor(
   layout: PanelLayout,
   portrait: number,
   favouriteCharacters?: readonly string[],
+  wardrobe?: WardrobeData,
 ): LayoutFile {
+  const normalizedWardrobe = wardrobe === undefined ? undefined : normalizeWardrobe(wardrobe) ?? undefined;
   return {
     format: LAYOUT_FORMAT,
     version: LAYOUT_VERSION,
@@ -67,20 +72,22 @@ export function layoutFileFor(
     layoutViewportPortrait: clampPortrait(portrait),
     // Only present when the exporter opted in, even if the list is empty.
     ...(favouriteCharacters === undefined ? {} : { favouriteCharacters: favouriteNames(favouriteCharacters) ?? [] }),
+    ...(normalizedWardrobe === undefined ? {} : { wardrobe: normalizedWardrobe }),
   };
 }
 
 /** The layout currently in use. A fresh install exports the default layout. */
-export function layoutFileData(favouriteCharacters?: readonly string[]): LayoutFile {
+export function layoutFileData(favouriteCharacters?: readonly string[], wardrobe?: WardrobeData): LayoutFile {
   return layoutFileFor(
     loadLayout(settings.panelLayout, settings.tabOrder),
     settings.layoutViewportPortrait,
     favouriteCharacters,
+    wardrobe,
   );
 }
 
-export function layoutFileText(favouriteCharacters?: readonly string[]): string {
-  return `${JSON.stringify(layoutFileData(favouriteCharacters), null, 2)}\n`;
+export function layoutFileText(favouriteCharacters?: readonly string[], wardrobe?: WardrobeData): string {
+  return `${JSON.stringify(layoutFileData(favouriteCharacters, wardrobe), null, 2)}\n`;
 }
 
 /**
@@ -135,5 +142,6 @@ export function parseLayoutFile(text: string): LayoutFile {
     panelLayout: loadLayout(JSON.stringify(saved), []),
     layoutViewportPortrait: clampPortrait(parsed.layoutViewportPortrait),
     favouriteCharacters: favouriteNames(parsed.favouriteCharacters),
+    wardrobe: parsed.wardrobe === undefined ? undefined : normalizeWardrobe(parsed.wardrobe) ?? undefined,
   };
 }

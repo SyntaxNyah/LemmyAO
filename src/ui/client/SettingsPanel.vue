@@ -22,6 +22,7 @@ import { state } from "../../core/state";
 import queryParser from "../../utils/queryParser";
 import LinkifiedText from "../components/LinkifiedText.vue";
 import { clearSpineCache } from "../../spine/caching";
+import { getWardrobe } from "../../core/wardrobe";
 import { resetUiScales } from "./uiScale";
 import {
   dressLabel,
@@ -139,7 +140,8 @@ function exportLayout() {
     const favourites = includeFavourites.value
       ? [...getFavouriteCharacters(state.server.assetHost)]
       : undefined;
-    downloadFile(layoutFileText(favourites), `lemmyao-layout-${timestamp}.json`, "application/json;charset=utf-8");
+    const wardrobe = includeFavourites.value ? getWardrobe(state.server.assetHost) : undefined;
+    downloadFile(layoutFileText(favourites, wardrobe), `lemmyao-layout-${timestamp}.json`, "application/json;charset=utf-8");
     layoutNotice.value = favourites !== undefined ? "Layout and favourites exported." : "Layout exported.";
     layoutNoticeError.value = false;
   } catch {
@@ -557,7 +559,8 @@ onBeforeUnmount(() => {
       </label>
       <p class="muted">
         Export your layout as a JSON file, or import someone else's. Importing replaces your current layout. Tick the box
-        to include your favourited characters; a file that has them replaces your favourites on import.
+        to include your favourited characters and wardrobe folders; a file that has them replaces your favourites and
+        wardrobe on import.
       </p>
       <p v-if="layoutNotice" :class="layoutNoticeError ? 'danger-text' : 'muted'" role="status" data-layout-status>
         {{ layoutNotice }}
