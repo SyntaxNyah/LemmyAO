@@ -65,6 +65,12 @@ const schema = {
   callwords: field("callwords", lines, [] as string[]),
   /** Ms between revealed letters; higher is slower. Blips follow the same rhythm. */
   textSpeed: field("textSpeed", range(5, 100), 60),
+  /** Split overlong IC messages into queued parts instead of letting the server cut them. */
+  splitMessages: field("splitLongMessages", flagText, true),
+  /** Code points per queued part; the protocol limit is 250. */
+  messageSplitLimit: field("messageSplitLimit", range(50, 250), 250),
+  /** Seconds between queued parts. */
+  messageSplitDelay: field("messageSplitDelay", range(1, 10), 3),
   font: field("selectedFont", text, "sans-serif"),
   customFont: field("customFont", text, ""),
 

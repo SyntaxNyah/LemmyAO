@@ -16,6 +16,8 @@ import { on } from "./events";
 import { logNotice } from "./log";
 import { settings, setSetting } from "./settings";
 import { encodePersona, loadPersona } from "../spine/persona";
+import { ICQueue } from "./icQueue";
+import { splitICMessage } from "./messageSplit";
 
 /** One emote from the character's char.ini, as sent in MS. */
 export interface EmoteSpec {
@@ -93,6 +95,10 @@ function server() {
   return conn.server.send;
 }
 
+type ICPacket = Parameters<ReturnType<typeof server>["MS"]>[0];
+const icQueue = new ICQueue<ICPacket>((packet) => server().MS(packet));
+on("closed", () => icQueue.clear());
+
 /** The emote modifier to send: the preanim checkbox flips only the plain no-preanim/preanim pair. */
 function emoteModifier(emote: EmoteSpec, sendPreanim: boolean): EmoteModifier {
   if (sendPreanim && emote.modifier === EmoteModifier.no_preanim) return EmoteModifier.preanim;
@@ -109,38 +115,47 @@ export function sendIC(): boolean {
   // A Live2D persona picked in the Live2D tab rides in the emote slot, so
   // supporting clients stream that costume and play the chosen animation mix.
   const persona = loadPersona(character.name);
-
-  server().MS({
-    desk_modifier: emote.deskModifier,
-    preanim: emote.preanim,
-    character: character.name,
-    emote: persona ? encodePersona(persona) : emote.anim,
-    message: draft.message,
-    side: draft.side,
-    // Servers reject an empty sfx slot; "0" means none.
-    sfx_name: (draft.sendSfx && emote.sfx) || "0",
-    emote_modifier: emoteModifier(emote, draft.sendPreanim && !settings.disablePreanim),
-    char_id: state.self.charId,
-    // The wire carries 40 ms ticks.
-    sfx_delay: draft.sendSfx ? msToTicks(emote.sfxDelay) : 0,
-    shout_modifier: draft.shout,
-    evidence_id: draft.evidence + 1,
-    flip: draft.flip ? Flip.horizontal : Flip.none,
-    realization: draft.flash,
-    text_color: draft.color,
-    showname: draft.showname,
-    paired_charid: draft.pair.charId,
-    paired_order: draft.pair.order,
-    offset: { ...draft.pair.offset },
-    noninterrupting_preanim: draft.nonInterrupting,
-    sfx_looping: draft.loopSfx,
-    screenshake: draft.screenshake,
-    frames_shake: "-",
-    frames_realization: "-",
-    frames_sfx: "-",
-    additive: draft.additive,
-    effect: { ...draft.effect },
+  const parts = settings.splitMessages
+    ? splitICMessage(draft.message, settings.messageSplitLimit)
+    : [draft.message];
+  const packets: ICPacket[] = parts.map((message, index) => {
+    const first = index === 0;
+    return {
+      desk_modifier: emote.deskModifier,
+      preanim: emote.preanim,
+      character: character.name,
+      emote: persona ? encodePersona(persona) : emote.anim,
+      message,
+      side: draft.side,
+      // Servers reject an empty sfx slot; "0" means none.
+      sfx_name: (first && draft.sendSfx && emote.sfx) || "0",
+      emote_modifier: emoteModifier(emote, first && draft.sendPreanim && !settings.disablePreanim),
+      char_id: state.self.charId,
+      // The wire carries 40 ms ticks.
+      sfx_delay: first && draft.sendSfx ? msToTicks(emote.sfxDelay) : 0,
+      shout_modifier: first ? draft.shout : ShoutModifier.none,
+      evidence_id: first ? draft.evidence + 1 : 0,
+      flip: draft.flip ? Flip.horizontal : Flip.none,
+      realization: first && draft.flash,
+      text_color: draft.color,
+      showname: draft.showname,
+      paired_charid: draft.pair.charId,
+      paired_order: draft.pair.order,
+      offset: { ...draft.pair.offset },
+      noninterrupting_preanim: first && draft.nonInterrupting,
+      sfx_looping: first && draft.loopSfx,
+      screenshake: first && draft.screenshake,
+      frames_shake: "-",
+      frames_realization: "-",
+      frames_sfx: "-",
+      additive: first && draft.additive,
+      effect: first ? { ...draft.effect } : { name: "", folder: "", sound: "" },
+    };
   });
+
+  // One part sends immediately. Follow-ups are spaced by the configured delay
+  // so a long message reads as a sequence instead of a burst.
+  icQueue.enqueue(packets, settings.messageSplitDelay * 1000);
   return true;
 }
 

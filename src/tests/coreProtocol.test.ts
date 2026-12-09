@@ -437,6 +437,53 @@ describe("commands", () => {
     });
   });
 
+  test("long IC messages are queued and later parts drop one-shot effects", async () => {
+    joinAs(0);
+    setSetting("splitMessages", true);
+    setSetting("messageSplitLimit", 125);
+    setSetting("messageSplitDelay", 1);
+    Object.assign(draft, {
+      message: "a".repeat(250),
+      shout: ShoutModifier.take_that,
+      evidence: 2,
+      sendSfx: true,
+      sendPreanim: true,
+      flash: true,
+      screenshake: true,
+      loopSfx: true,
+    });
+    try {
+      expect(sendIC()).toBe(true);
+      const first = outbound.filter((p) => p.$header === "MS");
+      expect(first).toHaveLength(1);
+      expect(first[0]).toMatchObject({
+        message: "a".repeat(125),
+        shout_modifier: "take_that",
+        evidence_id: 3,
+        sfx_name: "deskslam",
+        realization: true,
+        screenshake: true,
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 1150));
+      const parts = outbound.filter((p) => p.$header === "MS");
+      expect(parts.map((p) => String(p.message).length)).toEqual([125, 125]);
+      expect(parts[1]).toMatchObject({
+        shout_modifier: "none",
+        evidence_id: 0,
+        sfx_name: "0",
+        realization: false,
+        screenshake: false,
+        sfx_looping: false,
+      });
+
+    } finally {
+      setSetting("splitMessages", true);
+      setSetting("messageSplitLimit", 250);
+      setSetting("messageSplitDelay", 3);
+    }
+  });
+
   test("the preanim toggle only flips plain emotes", () => {
     joinAs(0);
     sendIC();

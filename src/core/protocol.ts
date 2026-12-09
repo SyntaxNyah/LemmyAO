@@ -111,6 +111,10 @@ const CASE_ROLES = [
 ] as const;
 
 let lastICMessage: string | null = null;
+let lastICMessageAt = 0;
+let lastICMessageChar = -1;
+/** Immediate echo twins are dropped; a later deliberate repeat is not. */
+const IC_DUPLICATE_WINDOW_MS = 500;
 
 const AREA_FIELDS: Partial<Record<AreaUpdateType, (area: Area, value: string) => void>> = {
   [AreaUpdateType.player_count]: (a, v) => (a.players = Number(v)),
@@ -123,6 +127,8 @@ const AREA_FIELDS: Partial<Record<AreaUpdateType, (area: Area, value: string) =>
 export function coreHandlers(conn: Connection): CoreHandlers {
   const send = () => conn.server.send;
   lastICMessage = null;
+  lastICMessageAt = 0;
+  lastICMessageChar = -1;
 
   return {
     decryptor: () => conn.hello(),
@@ -350,9 +356,19 @@ export function coreHandlers(conn: Connection): CoreHandlers {
     },
 
     MS: (p) => {
-      // Servers echo a message to everyone, sometimes more than once.
-      if (p.message === lastICMessage) return;
+      // Servers echo a message to everyone, sometimes more than once. Keep a
+      // short window so two deliberately repeated split parts still play.
+      const now = Date.now();
+      if (
+        p.message === lastICMessage &&
+        p.char_id === lastICMessageChar &&
+        now - lastICMessageAt < IC_DUPLICATE_WINDOW_MS
+      ) {
+        return;
+      }
       lastICMessage = p.message;
+      lastICMessageAt = now;
+      lastICMessageChar = p.char_id;
       state.spokenShownames[p.char_id] = p.showname;
       if (state.self.muted.includes(p.char_id)) return;
       const callword = matchesCallword(p.message, settings.callwords);

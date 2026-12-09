@@ -58,7 +58,7 @@ const SECTIONS: Record<string, string> = {
   voice: "voice chat microphone mic push to talk ptt",
   appearance:
     "appearance theme modern classic accent colour color font dialogue chatbox courtroom 16:9 widescreen aspect inset offset pan tilt desks penalty bar hp health judge emote emotes sprite sprites page paging buttons grid limit text size scale ctrl wheel panel",
-  chat: "chat callwords mention modcall sound text speed blip typing crawl letters message reveal",
+  chat: "chat callwords mention modcall sound text speed blip typing crawl letters message reveal split long queue parts limit delay",
   layout: "layout tabs tab order arrange move split edit mode resize size panels export import share json file favourite favorite favourites favorites character characters star",
   spine: "spine live2d idolmaster shinycolors costume costumes viewer preview dress animations chibi stand",
   log: "log chat log download export transcript txt html",
@@ -113,7 +113,7 @@ const DEFAULT_ACCENT = "#6d8cff";
 // Voice, OOC name, favorites and saved lists survive a reset, as before.
 const RESET_KEYS: SettingKey[] = [
   "font", "customFont", "musicVolume", "sfxVolume", "blipVolume", "blipPitch",
-  "musicMuted", "sfxMuted", "blipMuted", "callwords", "textSpeed", "showname",
+  "musicMuted", "sfxMuted", "blipMuted", "callwords", "textSpeed", "splitMessages", "messageSplitLimit", "messageSplitDelay", "showname",
   "panTilt", "hideDesks", "widescreen", "showPenaltyBars", "showBackgroundPositions", "chatOffset", "disablePreanim", "emotePaging", "emotePageSize", "preanimGlow", "preanimGlowColor",
   "preanimGlowIntensity", "theme", "accent", "tabOrder", "offsetLockX", "offsetLockY",
 ];
@@ -663,6 +663,48 @@ onBeforeUnmount(() => {
         </span>
       </div>
       <p class="muted">Delay between letters and blips. Lower is faster; changing it applies to the next IC message.</p>
+      <div class="field narrow split-setting">
+        <label class="check">
+          <input type="checkbox" v-bind="checkbox('splitMessages')" />
+          Split long IC messages
+        </label>
+        <p class="muted">
+          Messages longer than the limit are sent as a few parts in order. The first part keeps your shout, evidence,
+          sound and effect; later parts just continue the text.
+        </p>
+      </div>
+      <div v-if="settings.splitMessages" class="grid split-options">
+        <label class="field">
+          <span class="field-label">
+            Characters per part <span class="value">{{ settings.messageSplitLimit }}</span>
+          </span>
+          <input
+            class="range"
+            type="range"
+            min="50"
+            max="250"
+            step="1"
+            :value="settings.messageSplitLimit"
+            aria-label="Characters per message part"
+            @input="setSetting('messageSplitLimit', Number(($event.target as HTMLInputElement).value))"
+          />
+        </label>
+        <label class="field">
+          <span class="field-label">
+            Delay between parts <span class="value">{{ settings.messageSplitDelay }} s</span>
+          </span>
+          <input
+            class="range"
+            type="range"
+            min="1"
+            max="10"
+            step="1"
+            :value="settings.messageSplitDelay"
+            aria-label="Seconds between message parts"
+            @input="setSetting('messageSplitDelay', Number(($event.target as HTMLInputElement).value))"
+          />
+        </label>
+      </div>
       <span class="field-label">Callwords: a sound plays when an IC message contains one</span>
       <ul v-if="settings.callwords.length" class="word-list">
         <li v-for="word in settings.callwords" :key="word">
