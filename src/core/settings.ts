@@ -70,7 +70,7 @@ const schema = {
   /** Code points per queued part; the protocol limit is 250. */
   messageSplitLimit: field("messageSplitLimit", range(50, 250), 250),
   /** Seconds between queued parts. */
-  messageSplitDelay: field("messageSplitDelay", range(1, 10), 3),
+  messageSplitDelay: field("messageSplitDelay", range(1, 10), 6),
   font: field("selectedFont", text, "sans-serif"),
   customFont: field("customFont", text, ""),
 

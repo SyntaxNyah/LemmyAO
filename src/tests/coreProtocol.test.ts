@@ -480,7 +480,7 @@ describe("commands", () => {
     } finally {
       setSetting("splitMessages", true);
       setSetting("messageSplitLimit", 250);
-      setSetting("messageSplitDelay", 3);
+      setSetting("messageSplitDelay", 6);
     }
   });
 

@@ -34,7 +34,7 @@ describe("long IC message queue", () => {
     await page.click('[data-tab="settings"]');
     await page.waitForSelector('input[aria-label="Characters per message part"]');
     expect(await page.$eval('input[aria-label="Characters per message part"]', (el) => (el as HTMLInputElement).value)).toBe("250");
-    expect(await page.$eval('input[aria-label="Seconds between message parts"]', (el) => (el as HTMLInputElement).value)).toBe("3");
+    expect(await page.$eval('input[aria-label="Seconds between message parts"]', (el) => (el as HTMLInputElement).value)).toBe("6");
     await page.evaluate(() => {
       const label = [...document.querySelectorAll("label.check")].find((l) => l.textContent?.includes("Split long IC messages"));
       (label!.querySelector("input") as HTMLInputElement).click();
