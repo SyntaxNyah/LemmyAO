@@ -77,16 +77,25 @@ describe("Trickcal names", () => {
     );
   });
 
-  test("persona paths round-trip the encoded folder and stem", () => {
+  test("persona paths round-trip the encoded folder and stem", async () => {
     const path = trickcalPath("Vivi (Divine)", "ViviDivine");
     expect(path).toBe("trickcal/Vivi%20%28Divine%29/ViviDivine");
     expect(parseTrickcalPath(path)).toEqual({ folder: "Vivi (Divine)", stem: "ViviDivine" });
-    const resolved = resolveTrickcalCostume(path);
+    const resolved = await resolveTrickcalCostume(path, [DIVINE]);
     expect(resolved.urls).toEqual({
       skel: "https://lootandwaifus.com/l2d/trickcal/Vivi%20%28Divine%29/ViviDivine.skel.asset",
       atlas: "https://lootandwaifus.com/l2d/trickcal/Vivi%20%28Divine%29/ViviDivine.atlas.asset",
       pma: true,
     });
+  });
+
+  test("recovers the source casing after the server lowercases a wire path", async () => {
+    const resolved = await resolveTrickcalCostume(
+      "trickcal/vivi%20%28divine%29/vividivine",
+      [DIVINE],
+    );
+    expect(resolved.path).toBe("trickcal/Vivi%20%28Divine%29/ViviDivine");
+    expect(resolved.urls.skel).toContain("/Vivi%20%28Divine%29/ViviDivine.skel.asset");
   });
 
   test("malformed paths are rejected", () => {

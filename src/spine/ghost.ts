@@ -36,6 +36,9 @@ export interface GhostDeps {
   shinyCostume?: (spec: string) => Promise<{ urls: { json: string; atlas: string } }>;
   arkCostume?: (path: string) => Promise<{ urls: { skel: string; atlas: string } }>;
   counterCostume?: (path: string) => Promise<{ urls: { json: string; atlas: string } }>;
+  trickcalCostume?: (path: string) => Promise<{
+    urls: { skel: string; atlas: string; pma?: boolean };
+  }>;
 }
 
 type GhostCharacter = { name: string; model?: string } | null | undefined;
@@ -56,7 +59,7 @@ async function personaCostume(persona: SpinePersona, deps: GhostDeps): Promise<G
   }
   // Trickcal models are Spine 4.1 binaries with premultiplied pages.
   if (persona.path.toLowerCase().startsWith("trickcal/")) {
-    const costume = resolveTrickcalCostume(persona.path);
+    const costume = await (deps.trickcalCostume ?? resolveTrickcalCostume)(persona.path);
     return { urls: costume.urls, body, overlays, zoom };
   }
   // The path names its source: Nikke costumes stream from their own host,

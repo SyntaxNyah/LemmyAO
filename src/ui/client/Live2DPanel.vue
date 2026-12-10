@@ -820,7 +820,7 @@ async function showPersona(selection: SpinePersona) {
         : selection.path.startsWith("nikke/")
           ? nikkeUrls(selection.path)
           : selection.path.startsWith("trickcal/")
-            ? resolveTrickcalCostume(selection.path).urls
+            ? (await resolveTrickcalCostume(selection.path)).urls
             : spineDataUrls(selection.path);
     const result = await preview.show(
       canvas.value,

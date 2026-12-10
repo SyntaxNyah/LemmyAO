@@ -482,7 +482,7 @@ export class SpineController {
           asset = await loadSpine({ jsonUrl: costume.urls.json, atlasUrl: costume.urls.atlas });
         } else if (modelFile.toLowerCase().startsWith("trickcal/")) {
           // Trickcal models are Spine 4.1 binaries with premultiplied pages.
-          const costume = resolveTrickcalCostume(modelFile);
+          const costume = await resolveTrickcalCostume(modelFile);
           asset = await loadSpine({
             skelUrl: costume.urls.skel,
             atlasUrl: costume.urls.atlas,

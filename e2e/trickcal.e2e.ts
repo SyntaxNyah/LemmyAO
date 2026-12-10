@@ -103,6 +103,7 @@ describe("Trickcal Live2D source", () => {
     expect(apiHits).toHaveLength(1);
 
     await say(page, "Trickcal time");
+    await page.waitForSelector("canvas.client_char_spine", { timeout: 45000 });
     await settle(300);
     expect(
       wires(page).some(

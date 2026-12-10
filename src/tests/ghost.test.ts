@@ -3,7 +3,6 @@ import { resolveGhostCostume } from "../spine/ghost";
 import { savePersona, type SpinePersona } from "../spine/persona";
 import { nikkeUrls } from "../spine/nikke";
 import { spineDataUrls } from "../spine/shinycolors";
-import { resolveTrickcalCostume } from "../spine/trickcal";
 
 const HOST = "https://host.example/";
 
@@ -161,9 +160,15 @@ describe("resolveGhostCostume", () => {
       zoom: 120,
     };
     savePersona("Luka", persona, storage);
-    const ghost = await resolveGhostCostume({ name: "Luka", model: "" }, HOST, { storage });
+    const trickcalCostume = async () => ({
+      urls: { skel: "https://tc/model.skel", atlas: "https://tc/model.atlas", pma: true },
+    });
+    const ghost = await resolveGhostCostume({ name: "Luka", model: "" }, HOST, {
+      storage,
+      trickcalCostume,
+    });
     expect(ghost).toEqual({
-      urls: resolveTrickcalCostume(persona.path).urls,
+      urls: { skel: "https://tc/model.skel", atlas: "https://tc/model.atlas", pma: true },
       body: "Idle_1",
       overlays: [],
       zoom: 120,

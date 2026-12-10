@@ -291,15 +291,33 @@ export function isTrickcalPath(path: string): boolean {
   return text(path).startsWith("trickcal/");
 }
 
-/** Resolves a persona path into its data URLs. */
-export function resolveTrickcalCostume(path: string): ResolvedTrickcalCostume {
+/**
+ * Resolves a persona path into its data URLs. AO lowercases the emote field on
+ * the wire, so the API roster is consulted to recover the folder/stem casing
+ * before the case-sensitive asset host is asked for a file.
+ */
+export async function resolveTrickcalCostume(
+  path: string,
+  characters?: readonly TrickcalCharacter[],
+): Promise<ResolvedTrickcalCostume> {
   const target = parseTrickcalPath(path);
   if (!target) throw new Error(`Not a Trickcal costume: ${path}`);
+  const roster = characters ?? (await fetchTrickcalCharacters());
+  const model = roster.find(
+    (entry) => trickcalFolder(entry).toLowerCase() === target.folder.toLowerCase(),
+  );
+  const skin = model
+    ? trickcalSkinCandidates(model).find(
+      (entry) => entry.stem.toLowerCase() === target.stem.toLowerCase(),
+    )
+    : undefined;
+  if (!model || !skin) throw new Error(`Unknown Trickcal costume: ${path}`);
+  const folder = trickcalFolder(model);
   return {
-    path: trickcalPath(target.folder, target.stem),
-    folder: target.folder,
-    skin: { id: target.stem, label: target.stem, stem: target.stem },
-    urls: { ...trickcalAssetUrls(target.folder, target.stem), pma: true },
+    path: trickcalPath(folder, skin.stem),
+    folder,
+    skin,
+    urls: { ...trickcalAssetUrls(folder, skin.stem), pma: true },
   };
 }
 
