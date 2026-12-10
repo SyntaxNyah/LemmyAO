@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  defaultSkinName,
   retagSpineJson,
   sanitizeSpineJson,
   spinePageUrl,
@@ -124,5 +125,21 @@ describe("spinePageUrl", () => {
     const atlas = "https://x/a/data.atlas";
     expect(spinePageUrl("data.png", atlas, "https://base/")).toBe("https://x/a/data.png");
     expect(spinePageUrl("pages/a.png", atlas, "https://base/")).toBe("https://x/a/pages/a.png");
+  });
+});
+describe("defaultSkinName", () => {
+  test("prefers Normal in both modes", () => {
+    expect(defaultSkinName(["default", "Normal", "Off"])).toBe("Normal");
+    expect(defaultSkinName(["default", "Normal", "Off"], "non-default")).toBe("Normal");
+  });
+
+  test("normal mode keeps default ahead of other skins", () => {
+    expect(defaultSkinName(["default", "Skin1"])).toBe("default");
+  });
+
+  test("non-default mode skips the placeholder skin", () => {
+    expect(defaultSkinName(["default", "Skin1"], "non-default")).toBe("Skin1");
+    expect(defaultSkinName(["default"], "non-default")).toBe("default");
+    expect(defaultSkinName([])).toBeNull();
   });
 });

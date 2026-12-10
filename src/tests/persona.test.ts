@@ -154,6 +154,34 @@ describe("Nikke personas", () => {
   });
 });
 
+describe("Trickcal personas", () => {
+  test("round-trips an encoded folder and stem through the wire", () => {
+    const persona: SpinePersona = {
+      enzaId: "Vivi (Divine)/ViviDivine",
+      path: "trickcal/Vivi%20%28Divine%29/ViviDivine",
+      label: "Vivi (Divine) - Skin 1",
+      body: "Idle_1",
+      overlays: [],
+      zoom: 100,
+    };
+    const encoded = encodePersona(persona);
+    expect(encoded).toBe("sc:trickcal/Vivi%20%28Divine%29/ViviDivine:Idle_1");
+    expect(decodePersona(encoded)).toEqual({
+      enzaId: "Vivi%20%28Divine%29/ViviDivine",
+      path: "trickcal/Vivi%20%28Divine%29/ViviDivine",
+      body: "Idle_1",
+      overlays: [],
+      zoom: 100,
+    });
+  });
+
+  test("rejects malformed Trickcal paths", () => {
+    expect(decodePersona("sc:trickcal/Vivi/Vivi/extra:wait")).toBeNull();
+    expect(decodePersona("sc:trickcal/Vivi:wait")).toBeNull();
+    expect(decodePersona("sc:trickcal/%E0%A4%A/Vivi:wait")).toBeNull();
+  });
+});
+
 describe("enzaIdFromPath", () => {
   test("takes the trailing costume ID", () => {
     expect(enzaIdFromPath("spine/idols/stand/1040260010/")).toBe("1040260010");

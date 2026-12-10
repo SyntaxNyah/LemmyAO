@@ -2,6 +2,29 @@
 export type SpineRuntimeVersion = "3.7" | "3.8" | "4.0" | "4.1";
 
 /**
+ * The skeleton's setup skin. Every source prefers `Normal` first; the
+ * `non-default` mode (used by Trickcal, whose exports can carry a placeholder
+ * `default` skin ahead of the real one) then skips `default` before falling
+ * back to it.
+ */
+export type DefaultSkinMode = "normal" | "non-default";
+
+/** Picks the setup skin name for a skeleton's internal skins. */
+export function defaultSkinName(
+  names: readonly unknown[],
+  mode: DefaultSkinMode = "normal",
+): string | null {
+  const list = names.map((name) => String(name ?? "").trim()).filter(Boolean);
+  const normal = list.find((name) => name.toLowerCase() === "normal");
+  if (normal) return normal;
+  if (mode === "non-default") {
+    const other = list.find((name) => name.toLowerCase() !== "default");
+    if (other) return other;
+  }
+  return list.find((name) => name.toLowerCase() === "default") ?? list[0] ?? null;
+}
+
+/**
  * Maps a skeleton's `skeleton.spine` version (e.g. "3.6.53") to the parser
  * runtime that reads it. Mirrors pixi-spine's detectSpineVersion: 3.6 and
  * older 3.x skeletons parse with the 3.7 runtime, and 4.0/4.1 each get their

@@ -183,6 +183,16 @@ describe("resolveIdle", () => {
     expect(resolveIdle([{ name: "action", duration: 1 }])).toBe("action");
     expect(resolveIdle([])).toBeNull();
   });
+
+  test("recognizes Trickcal's Idle_1/Idle_2 variants", () => {
+    const trickcal = [
+      { name: "Angry_1", duration: 1 },
+      { name: "Idle_1", duration: 2 },
+      { name: "Idle_2", duration: 2 },
+    ];
+    expect(resolveIdle(trickcal)).toBe("Idle_1");
+    expect(resolveIdle([{ name: "Angry_1", duration: 1 }, { name: "Idle_2", duration: 2 }])).toBe("Idle_2");
+  });
 });
 
 describe("isLiveTrack", () => {

@@ -19,7 +19,16 @@ import * as spine41 from "@pixi-spine/runtime-4.1";
 
 import { cachedFetch, type SpineFetchOptions } from "./caching";
 import { readAnimations, readLoopStarts, type SpineAnimation } from "./animations";
-import { spineRuntimeVersion, spineVersionFromBinary, spinePageUrl, sanitizeSpineJson, retagSpineJson, type SpineRuntimeVersion } from "./spine-files";
+import {
+  defaultSkinName,
+  spineRuntimeVersion,
+  spineVersionFromBinary,
+  spinePageUrl,
+  sanitizeSpineJson,
+  retagSpineJson,
+  type DefaultSkinMode,
+  type SpineRuntimeVersion,
+} from "./spine-files";
 import { zoomAboutPivot } from "./zoom";
 
 // The runtime packages share one API surface but not one type identity.
@@ -100,6 +109,12 @@ export interface LoadSpineOptions {
    * Arknights models are exported that way). Tells PIXI to blend them as PMA.
    */
   pma?: boolean;
+  /**
+   * How to choose the skeleton's internal setup skin. Trickcal exports can
+   * carry a placeholder `default` ahead of the real skin, so they opt into
+   * `non-default`.
+   */
+  defaultSkin?: DefaultSkinMode;
 }
 
 /** A binary skeleton that is really JSON (some hosts rename the file). */
@@ -145,6 +160,8 @@ export interface LoadedSpine {
   loopStarts: Map<string, number>;
   /** The skeleton's `skeleton.spine` version string ("" when missing). */
   version: string;
+  /** How callers should pick the skeleton's internal setup skin. */
+  defaultSkin?: DefaultSkinMode;
   /**
    * Pose bounds measured once at the setup pose. Framing uses these so the
    * scale never depends on what frame an animation happens to be on.
@@ -291,6 +308,7 @@ export async function loadSpine(options: LoadSpineOptions): Promise<LoadedSpine>
     animations: readAnimations(skeletonData),
     loopStarts,
     version,
+    defaultSkin: options.defaultSkin ?? "normal",
     fitBounds,
     destroy(): void {
       spine.destroy({ children: true });
@@ -300,15 +318,11 @@ export async function loadSpine(options: LoadSpineOptions): Promise<LoadedSpine>
 }
 
 /** Applies the skeleton's normal/default skin when it has one. */
-export function applyDefaultSkin(spine: Spine): void {
+export function applyDefaultSkin(spine: Spine, mode: DefaultSkinMode = "normal"): void {
   const data = (spine.skeleton as { data?: { skins?: { name?: unknown }[] } } | undefined)?.data;
   const skeleton = spine.skeleton as unknown as { setSkinByName?: (name: string) => void };
   if (!skeleton || typeof skeleton.setSkinByName !== "function") return;
-  const names = (data?.skins ?? []).map((skin) => String(skin?.name ?? ""));
-  const skin =
-    names.find((name) => name.toLowerCase() === "normal") ??
-    names.find((name) => name.toLowerCase() === "default") ??
-    names[0];
+  const skin = defaultSkinName((data?.skins ?? []).map((entry) => entry?.name), mode);
   if (!skin) return;
   try {
     skeleton.setSkinByName(skin);

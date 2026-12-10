@@ -93,7 +93,7 @@ export class SpinePreview {
         asset.destroy();
         throw new Error("Superseded by a newer costume.");
       }
-      applyDefaultSkin(asset.spine);
+      applyDefaultSkin(asset.spine, asset.defaultSkin);
       scene.app.stage.addChild(asset.spine);
       this.asset = asset;
       this.resize(canvas.clientWidth || canvas.width, canvas.clientHeight || canvas.height);

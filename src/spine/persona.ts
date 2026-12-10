@@ -27,13 +27,14 @@ export function clampZoom(value: unknown): number {
 
 export interface SpinePersona {
   /**
-   * Costume identity: the ShinyColors enza ID (`1040260010`) or the Nikke
-   * skeleton stem (`c010_00`); derived from `path` on decode.
+   * Costume identity: the ShinyColors enza ID (`1040260010`), a Nikke skeleton
+   * stem (`c010_00`), or a Trickcal folder/stem pair; derived from `path`.
    */
   enzaId: string;
   /**
-   * The exact costume: a ShinyColors folder (`spine/idols/stand/1040260010/`)
-   * or a Nikke costume path (`nikke/c010/c010_00`, `nikke/c010/aim/c010_aim_00`).
+   * The exact costume: a ShinyColors folder (`spine/idols/stand/1040260010/`),
+   * a Nikke costume path (`nikke/c010/c010_00`), or a Trickcal path
+   * (`trickcal/Vivi%20%28Divine%29/ViviDivine`).
    */
   path: string;
   /** The dress name, for the UI. */
@@ -65,6 +66,8 @@ const NIKKE_PATH = /^nikke\/[A-Za-z0-9_-]+\/(?:(?:aim|cover)\/)?[A-Za-z0-9_-]+$/
 const ARK_PATH = /^arknights\/[A-Za-z0-9_~.-]+$/;
 /** Counter:Side paths (`counter/<bundle>/<variant>`); bundle/variant is the identity. */
 const COUNTER_PATH = /^counter\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/;
+/** Trickcal paths (`trickcal/<encoded folder>/<stem>`); the stem is the identity. */
+const TRICKCAL_PATH = /^trickcal\/(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})+\/[A-Za-z0-9_-]+$/;
 
 /** Only characters the `:`/`+`/`*` wire separators can't split survive encoding. */
 const cleanAnimation = (name: string) => String(name ?? "").replace(/[+:#*\s]/g, "");
@@ -115,7 +118,7 @@ export function decodePersona(emote: string | null | undefined): WirePersona | n
   const path = rest.slice(0, colon).replace(/^\/+/, "");
   // `#` is not used on the wire (Arknights skin folders encode it as `~`), but
   // `~` and a stray `#` are safe to accept when decoding.
-  if (!path || path.includes("..") || !/^[\w.#~/-]+$/.test(path)) return null;
+  if (!path || path.includes("..") || !/^[\w.#~/%/-]+$/.test(path)) return null;
   // Nikke and Arknights paths carry their skeleton identity; ShinyColors
   // paths are identified by the numeric enza ID in the last segment.
   const enzaId = path.startsWith("nikke/")
@@ -124,7 +127,9 @@ export function decodePersona(emote: string | null | undefined): WirePersona | n
       ? (ARK_PATH.test(path) ? path.slice("arknights/".length).replace(/~/g, "#") : "")
       : path.startsWith("counter/")
         ? (COUNTER_PATH.test(path) ? path.slice("counter/".length) : "")
-        : enzaIdFromPath(path);
+        : path.startsWith("trickcal/")
+          ? (TRICKCAL_PATH.test(path) ? path.slice("trickcal/".length) : "")
+          : enzaIdFromPath(path);
   if (!enzaId) return null;
   const rawParts = rest.slice(colon + 1).split("+");
   // A trailing `*<percent>` is the zoom, not part of the last animation name.

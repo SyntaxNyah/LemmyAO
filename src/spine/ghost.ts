@@ -17,6 +17,7 @@ import { nikkeUrls } from "./nikke";
 import { resolveArkCostume } from "./arknights";
 import { resolveCounterCostume } from "./counterside";
 import { resolveShinyCostume, spineDataUrls } from "./shinycolors";
+import { resolveTrickcalCostume } from "./trickcal";
 
 /** The costume to ghost-render, in the shape `SpinePreview.show` accepts. */
 export interface GhostCostume {
@@ -52,6 +53,11 @@ async function personaCostume(persona: SpinePersona, deps: GhostDeps): Promise<G
   if (persona.path.toLowerCase().startsWith("counter/")) {
     const costume = await (deps.counterCostume ?? resolveCounterCostume)(persona.path);
     return { urls: { json: costume.urls.json, atlas: costume.urls.atlas }, body, overlays, zoom };
+  }
+  // Trickcal models are Spine 4.1 binaries with premultiplied pages.
+  if (persona.path.toLowerCase().startsWith("trickcal/")) {
+    const costume = resolveTrickcalCostume(persona.path);
+    return { urls: costume.urls, body, overlays, zoom };
   }
   // The path names its source: Nikke costumes stream from their own host,
   // ShinyColors folders through the /shinycolors/ proxy.

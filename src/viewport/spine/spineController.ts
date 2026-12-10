@@ -21,6 +21,7 @@ import { resolveShinyCostume } from "../../spine/shinycolors";
 import { resolveNikkeCostume } from "../../spine/nikke";
 import { resolveArkCostume } from "../../spine/arknights";
 import { resolveCounterCostume } from "../../spine/counterside";
+import { resolveTrickcalCostume } from "../../spine/trickcal";
 import { ZOOM_DEFAULT, type WirePersona } from "../../spine/persona";
 import { chatboxFloor, panSpineTransform } from "../../spine/zoom";
 import type { SpineInfo } from "./types";
@@ -240,7 +241,8 @@ export class SpineController {
     const modelFile =
       persona.path.startsWith("nikke/") ||
       persona.path.startsWith("arknights/") ||
-      persona.path.startsWith("counter/")
+      persona.path.startsWith("counter/") ||
+      persona.path.startsWith("trickcal/")
         ? persona.path
         : `shinycolors:${persona.path}`;
     const asset = await this.loadModel(charName, modelFile);
@@ -289,7 +291,7 @@ export class SpineController {
     if (!asset.spine.parent) {
       this.scene.app.stage.addChild(asset.spine);
     }
-    applyDefaultSkin(asset.spine);
+    applyDefaultSkin(asset.spine, asset.defaultSkin);
     this.active = asset;
     this.resizeCanvas();
   }
@@ -478,6 +480,15 @@ export class SpineController {
           // Asset_spine archive (CORS-open raw GitHub).
           const costume = await resolveCounterCostume(modelFile);
           asset = await loadSpine({ jsonUrl: costume.urls.json, atlasUrl: costume.urls.atlas });
+        } else if (modelFile.toLowerCase().startsWith("trickcal/")) {
+          // Trickcal models are Spine 4.1 binaries with premultiplied pages.
+          const costume = resolveTrickcalCostume(modelFile);
+          asset = await loadSpine({
+            skelUrl: costume.urls.skel,
+            atlasUrl: costume.urls.atlas,
+            pma: true,
+            defaultSkin: "non-default",
+          });
         } else {
           const folder = this.characterFolder(charName);
           const jsonUrl = `${folder}${encodeURI(modelFile)}`;

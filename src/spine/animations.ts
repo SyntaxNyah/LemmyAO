@@ -176,11 +176,14 @@ export function resolveAnimation(
  * ships `wait`, Nikke ships `idle`, and otherwise the first animation.
  */
 export function resolveIdle(animations: readonly SpineAnimation[]): string | null {
-  for (const wanted of ["wait", "idle", "default", "astand", "stand"]) {
+  for (const wanted of ["wait", "idle", "idle_1", "default", "astand", "stand"]) {
     const match = animations.find((animation) => animation.name.toLowerCase() === wanted);
     if (match) return match.name;
   }
-  return animations[0]?.name ?? null;
+  // Trickcal names its idle variants Idle_1 / Idle_2 rather than a single
+  // `idle`; accept any such prefix before falling back to an attack pose.
+  const idle = animations.find((animation) => /^idle(?:[_.\s-]|$)/i.test(animation.name));
+  return idle?.name ?? animations[0]?.name ?? null;
 }
 
 /** The talking-loop animation, when the skeleton has one. */

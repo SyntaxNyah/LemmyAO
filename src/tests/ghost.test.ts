@@ -3,6 +3,7 @@ import { resolveGhostCostume } from "../spine/ghost";
 import { savePersona, type SpinePersona } from "../spine/persona";
 import { nikkeUrls } from "../spine/nikke";
 import { spineDataUrls } from "../spine/shinycolors";
+import { resolveTrickcalCostume } from "../spine/trickcal";
 
 const HOST = "https://host.example/";
 
@@ -146,6 +147,26 @@ describe("resolveGhostCostume", () => {
       body: "Default",
       overlays: [],
       zoom: 100,
+    });
+  });
+
+  test("a Trickcal persona ghosts its encoded binary model URLs", async () => {
+    const storage = new FakeStorage();
+    const persona: SpinePersona = {
+      enzaId: "176/ViviDivine",
+      path: "trickcal/Vivi%20%28Divine%29/ViviDivine",
+      label: "Vivi (Divine)",
+      body: "Idle_1",
+      overlays: [],
+      zoom: 120,
+    };
+    savePersona("Luka", persona, storage);
+    const ghost = await resolveGhostCostume({ name: "Luka", model: "" }, HOST, { storage });
+    expect(ghost).toEqual({
+      urls: resolveTrickcalCostume(persona.path).urls,
+      body: "Idle_1",
+      overlays: [],
+      zoom: 120,
     });
   });
 

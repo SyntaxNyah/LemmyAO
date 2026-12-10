@@ -52,6 +52,21 @@ import {
   type CsGroupId,
   type CsManifest,
 } from "../../spine/counterside";
+import {
+  TRICKCAL_DEFAULT_BODY,
+  fetchTrickcalCharacters,
+  findTrickcalByName,
+  isTrickcalPath,
+  parseTrickcalPath,
+  probeTrickcalSkins,
+  resolveTrickcalCostume,
+  trickcalFolder,
+  trickcalItems,
+  trickcalNeedsFixMessage,
+  trickcalPath,
+  type TrickcalCharacter,
+  type TrickcalSkin,
+} from "../../spine/trickcal";
 import ComboBox, { type ComboItem } from "../components/ComboBox.vue";
 import { settings, setSetting } from "../../core/settings";
 import { draft } from "../../core/commands";
@@ -215,8 +230,8 @@ const currentBody = computed(() => persona.value?.body ?? "");
 /** The persona's zoom percent (100 when nothing was picked yet). */
 const zoom = computed(() => persona.value?.zoom ?? ZOOM_DEFAULT);
 
-/** Which host the costume comes from: ShinyColors, Nikke, Arknights or Counter:Side. */
-type PersonaSource = "shiny" | "nikke" | "ark" | "counter";
+/** Which host the costume comes from. */
+type PersonaSource = "shiny" | "nikke" | "ark" | "counter" | "trickcal";
 const source = ref<PersonaSource>("shiny");
 const nikke = ref<NikkeCostume[]>([]);
 const nikkeQuery = ref("");
@@ -298,6 +313,37 @@ const csCount = computed(() => {
   return `${total} model${total === 1 ? "" : "s"}`;
 });
 
+// Trickcal: the API supplies the roster, while asset names come from the
+// character name plus the small exception table in spine/trickcal.ts.
+const trickcalCharacters = ref<TrickcalCharacter[]>([]);
+const trickcalLoading = ref(false);
+const trickcalRosterError = ref(false);
+const trickcalQuery = ref("");
+const trickcalId = ref("");
+const trickcalSkins = ref<TrickcalSkin[]>([]);
+const trickcalSkinsLoading = ref(false);
+const trickcalNeedsFix = ref(false);
+/** Guards a slow skin probe from overwriting a newer character choice. */
+let trickcalProbeGeneration = 0;
+/** Probed skin lists stay in memory for the session. */
+const trickcalSkinCache = new Map<string, TrickcalSkin[]>();
+const isTrickcal = computed(() => isTrickcalPath(persona.value?.path ?? ""));
+const trickcalSelected = computed(
+  () => trickcalCharacters.value.find((character) => character.id === trickcalId.value) ?? null,
+);
+const trickcalChoices = computed<ComboItem[]>(() =>
+  trickcalItems(trickcalCharacters.value, trickcalQuery.value, 50).map((item) => ({
+    key: item.character.id,
+    label: item.label,
+    hint: item.hint,
+  })),
+);
+const trickcalCount = computed(() => {
+  if (trickcalLoading.value) return "Loading Trickcal characters\u2026";
+  if (!trickcalCharacters.value.length) return "";
+  return `${trickcalCharacters.value.length} characters`;
+});
+
 /** The idol a character's shinycolors model points at, when it does. */
 function idolForModel(model: string): string {
   const parsed = parseShinyModel(model);
@@ -311,25 +357,49 @@ watch(
   [() => character.value?.name, () => settings.live2d],
   async ([name]) => {
     generation++;
+    trickcalProbeGeneration++;
     preview?.destroy();
     preview = null;
     costumes.value = [];
     animations.value = [];
     status.value = "";
     error.value = false;
+    trickcalNeedsFix.value = false;
+    trickcalSkins.value = [];
+    trickcalId.value = "";
+    trickcalQuery.value = "";
     persona.value = name ? loadPersona(name) : null;
     live2dPreviewZoom.value = persona.value?.zoom ?? null;
-    // A saved Nikke or Arknights costume reopens on its own source (that
-    // source's manifest drives the picker); everything else keeps the
+    // A saved costume reopens on its own source; everything else keeps the
     // ShinyColors idol flow.
     const savedNikke = persona.value?.path.startsWith("nikke/") ?? false;
     const savedArk = persona.value?.path.startsWith("arknights/") ?? false;
     const savedCounter = persona.value?.path.startsWith("counter/") ?? false;
-    source.value = savedNikke ? "nikke" : savedArk ? "ark" : savedCounter ? "counter" : "shiny";
+    const savedTrickcal = isTrickcalPath(persona.value?.path ?? "");
+    source.value = savedNikke
+      ? "nikke"
+      : savedArk
+        ? "ark"
+        : savedCounter
+          ? "counter"
+          : savedTrickcal
+            ? "trickcal"
+            : "shiny";
     // Rendering off (low-end GPU / crash fallback): keep the saved choice but
     // load and preview nothing until it is turned back on.
     if (!settings.live2d) return;
     if (savedNikke) void loadNikkeManifest();
+    if (savedTrickcal) {
+      await loadTrickcalRoster();
+      const target = parseTrickcalPath(persona.value?.path ?? "");
+      const match = target
+        ? trickcalCharacters.value.find((entry) => trickcalFolder(entry) === target.folder)
+        : undefined;
+      trickcalId.value = match?.id ?? "";
+      if (match) void loadTrickcalSkins(match);
+      if (persona.value) await showPersona(persona.value);
+      return;
+    }
     if (savedArk) {
       await loadArkManifest();
       const folder = arkFolderFromPath(persona.value?.path ?? "");
@@ -542,6 +612,99 @@ function pickCounter(item: ComboItem) {
   void selectCounter(key.slice(0, slash), key.slice(slash + 1));
 }
 
+/** Loads the Trickcal API roster; the local character list is not duplicated. */
+async function loadTrickcalRoster() {
+  if (trickcalCharacters.value.length || trickcalLoading.value) return;
+  trickcalLoading.value = true;
+  trickcalRosterError.value = false;
+  try {
+    trickcalCharacters.value = await fetchTrickcalCharacters();
+    if (!trickcalCharacters.value.length) trickcalRosterError.value = true;
+  } catch {
+    trickcalRosterError.value = true;
+  } finally {
+    trickcalLoading.value = false;
+  }
+}
+
+/** Probes the selected character's skin URLs and shows only the ones found. */
+async function loadTrickcalSkins(character: TrickcalCharacter) {
+  const probe = ++trickcalProbeGeneration;
+  const wasNeedsFix = trickcalNeedsFix.value;
+  trickcalNeedsFix.value = false;
+  const cached = trickcalSkinCache.get(character.id);
+  if (cached) {
+    trickcalSkinsLoading.value = false;
+    trickcalSkins.value = cached;
+    if (!cached.length) {
+      trickcalNeedsFix.value = true;
+      status.value = trickcalNeedsFixMessage(character, "No Live2D files were found.");
+      error.value = true;
+    } else if (wasNeedsFix) {
+      status.value = "";
+      error.value = false;
+    }
+    return;
+  }
+  trickcalSkins.value = [];
+  trickcalSkinsLoading.value = true;
+  try {
+    const skins = await probeTrickcalSkins(character);
+    if (probe !== trickcalProbeGeneration) return;
+    // Cache hits only: a transient miss should be retryable next time.
+    if (skins.length) trickcalSkinCache.set(character.id, skins);
+    trickcalSkins.value = skins;
+    if (!skins.length) {
+      trickcalNeedsFix.value = true;
+      status.value = trickcalNeedsFixMessage(character, "No Live2D files were found.");
+      error.value = true;
+    } else if (wasNeedsFix) {
+      status.value = "";
+      error.value = false;
+    }
+  } catch {
+    if (probe !== trickcalProbeGeneration) return;
+    trickcalNeedsFix.value = true;
+    status.value = trickcalNeedsFixMessage(character, "The skin list could not be checked.");
+    error.value = true;
+  } finally {
+    if (probe === trickcalProbeGeneration) trickcalSkinsLoading.value = false;
+  }
+}
+
+/** Selects a Trickcal character and starts probing her skins. */
+function pickTrickcal(item: ComboItem) {
+  const character = trickcalCharacters.value.find((entry) => entry.id === String(item.key));
+  if (!character) return;
+  trickcalId.value = character.id;
+  void loadTrickcalSkins(character);
+}
+
+/** Whether the current persona already uses this skin. */
+function isTrickcalSkinActive(skin: TrickcalSkin): boolean {
+  const selected = trickcalSelected.value;
+  return !!selected && persona.value?.path === trickcalPath(trickcalFolder(selected), skin.stem);
+}
+
+/** Applies one Trickcal skin as the character's persona. */
+async function selectTrickcalSkin(skin: TrickcalSkin) {
+  const selected = trickcalSelected.value;
+  const name = character.value?.name;
+  if (!selected || !name) return;
+  const next: SpinePersona = {
+    enzaId: `${selected.id}/${skin.stem}`,
+    path: trickcalPath(trickcalFolder(selected), skin.stem),
+    label: `${selected.name} - ${skin.label}`,
+    body: TRICKCAL_DEFAULT_BODY,
+    overlays: [],
+    zoom: ZOOM_DEFAULT,
+  };
+  persona.value = next;
+  trickcalNeedsFix.value = false;
+  savePersona(name, next);
+  await showPersona(next);
+}
+
 /** Switches the costume source shown in the tab. */
 function switchSource(next: PersonaSource) {
   source.value = next;
@@ -555,6 +718,17 @@ function switchSource(next: PersonaSource) {
   }
   if (next === "counter") {
     void loadCounterManifest();
+    return;
+  }
+  if (next === "trickcal") {
+    void loadTrickcalRoster().then(() => {
+      if (trickcalId.value || !character.value) return;
+      const match = findTrickcalByName(trickcalCharacters.value, character.value.name);
+      if (match) {
+        trickcalId.value = match.id;
+        void loadTrickcalSkins(match);
+      }
+    });
     return;
   }
   const name = character.value?.name;
@@ -645,7 +819,9 @@ async function showPersona(selection: SpinePersona) {
         ? (await resolveCounterCostume(selection.path)).urls
         : selection.path.startsWith("nikke/")
           ? nikkeUrls(selection.path)
-          : spineDataUrls(selection.path);
+          : selection.path.startsWith("trickcal/")
+            ? resolveTrickcalCostume(selection.path).urls
+            : spineDataUrls(selection.path);
     const result = await preview.show(
       canvas.value,
       urls,
@@ -673,6 +849,7 @@ async function showPersona(selection: SpinePersona) {
     persona.value = normalized;
     live2dPreviewZoom.value = normalized.zoom ?? ZOOM_DEFAULT;
     if (character.value) savePersona(character.value.name, normalized);
+    trickcalNeedsFix.value = false;
     status.value = "";
     // Preview first: after picking a costume, scroll back to the top so the
     // preview and animation buttons are in view (both possibly-scrolling
@@ -682,7 +859,18 @@ async function showPersona(selection: SpinePersona) {
   } catch (failure) {
     if (current !== generation) return;
     animations.value = [];
-    status.value = failure instanceof Error ? failure.message : "Could not load that costume.";
+    if (isTrickcalPath(selection.path)) {
+      const target = parseTrickcalPath(selection.path);
+      const owner =
+        trickcalSelected.value ??
+        (target
+          ? trickcalCharacters.value.find((entry) => trickcalFolder(entry) === target.folder) ?? null
+          : null);
+      trickcalNeedsFix.value = true;
+      status.value = trickcalNeedsFixMessage(owner, "The model failed to load.");
+    } else {
+      status.value = failure instanceof Error ? failure.message : "Could not load that costume.";
+    }
     error.value = true;
   } finally {
     if (current === generation) busy.value = false;
@@ -740,6 +928,7 @@ function clearPersona() {
   animations.value = [];
   persona.value = null;
   live2dPreviewZoom.value = null;
+  trickcalNeedsFix.value = false;
   if (character.value) savePersona(character.value.name, null);
   status.value = "Back to sprite emotes for this character.";
   error.value = false;
@@ -850,9 +1039,24 @@ onBeforeUnmount(() => {
         >
           Counter:Side
         </button>
+        <button
+          class="btn"
+          :class="{ 'btn-primary': source === 'trickcal' }"
+          type="button"
+          data-live2d-source="trickcal"
+          @click="switchSource('trickcal')"
+        >
+          Trickcal
+        </button>
       </div>
 
-      <p v-if="status" :class="error ? 'danger-text' : 'muted'" role="status" data-live2d-status>{{ status }}</p>
+      <p
+        v-if="status"
+        :class="error ? 'danger-text' : 'muted'"
+        role="status"
+        data-live2d-status
+        :data-live2d-needs-fix="trickcalNeedsFix ? 'true' : undefined"
+      >{{ status }}</p>
       <div class="preview-stage" :class="{ locked }">
         <canvas
           ref="canvas"
@@ -1112,6 +1316,48 @@ onBeforeUnmount(() => {
         <p class="muted" data-live2d-cs-count>{{ csCount }}</p>
         <p v-if="isCounter" class="muted">Streams this model's own animations; pick another body clip below.</p>
         <p v-else class="muted">Pick a model to use it in court.</p>
+      </section>
+      <section v-if="source === 'trickcal'" class="group" data-live2d-trickcal>
+        <h3>Trickcal character</h3>
+        <ComboBox
+          v-model="trickcalQuery"
+          :items="trickcalChoices"
+          label="Trickcal characters"
+          placeholder="Search Trickcal characters..."
+          :empty-text="trickcalLoading ? 'Loading Trickcal characters...' : 'No Trickcal characters match.'"
+          @pick="pickTrickcal"
+        />
+        <p class="muted" data-live2d-trickcal-count>{{ trickcalCount }}</p>
+        <p v-if="trickcalRosterError" class="danger-text" data-live2d-trickcal-roster-error>
+          Could not load the Trickcal character list.
+        </p>
+        <template v-if="trickcalSelected">
+          <p class="muted">
+            <strong>{{ trickcalSelected.name }}</strong> · #{{ trickcalSelected.id }}
+            · {{ trickcalSelected.rarity }}
+          </p>
+          <p v-if="trickcalSkinsLoading" class="muted">Checking skins...</p>
+          <div v-else-if="trickcalSkins.length" class="buttons" role="group" aria-label="Trickcal skins">
+            <button
+              v-for="skin in trickcalSkins"
+              :key="skin.id"
+              class="btn"
+              :class="{ 'btn-primary': isTrickcalSkinActive(skin) }"
+              type="button"
+              :data-live2d-trickcal-skin="skin.id"
+              @click="selectTrickcalSkin(skin)"
+            >
+              {{ skin.label }}
+            </button>
+          </div>
+          <p v-else class="danger-text" data-live2d-trickcal-no-skins>
+            No Live2D skins were found for this character.
+          </p>
+        </template>
+        <p v-if="isTrickcal" class="muted">
+          Streams this model's own animations; pick another body clip below.
+        </p>
+        <p v-else class="muted">Pick a character, then a skin to use it in court.</p>
       </section>
     </template>
   </div>

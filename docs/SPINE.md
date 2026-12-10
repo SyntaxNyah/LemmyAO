@@ -357,3 +357,44 @@ sprite (no crash), and a client with Live2D disabled renders the character's
 2D emote instead. Assets belong to NEXON/Studiobside; the archive is community
 storage for study.
 
+## Trickcal chibis
+
+The Live2D tab's **Trickcal** source uses
+[Loot & Waifus](https://lootandwaifus.com/trickcal-chibi-go-characters/) for the
+roster and its public
+[`/api/trickcal/characters.json`](https://lootandwaifus.com/api/trickcal/characters.json)
+endpoint. The API is a static JSON dump with names, roles, elements and guide
+metadata; it does not contain skin URLs.
+
+The client builds asset names naively from the API name:
+
+```text
+Vivi        -> /l2d/trickcal/Vivi/Vivi.{skel,atlas}.asset
+               /l2d/trickcal/Vivi/ViviSkin1.{skel,atlas}.asset
+Vivi (Divine) -> /l2d/trickcal/Vivi%20%28Divine%29/ViviDivine.{skel,atlas}.asset
+                 /l2d/trickcal/Vivi%20%28Divine%29/ViviDivineSkin1.{skel,atlas}.asset
+```
+
+The `.png` URL is never constructed - the atlas page name is authoritative, so
+an export may use any page name. Assets are Spine 4.1 binaries with
+premultiplied pages and CORS `*`, so no proxy or deployment change is needed.
+They are cache-first through `lemmyao-spine-v1`.
+
+Most characters follow the name pattern. A small hand-maintained exception
+table covers the known misspellings, alternate romanizations and numbering
+gaps (`Annette -> Arnet`, `Caesar -> Scizor`, `Selene -> Selline` with no base,
+`Belita -> Skin1, Skin3`, `Swimsuit Kommy -> KommySwim`, and `ED -> folder Ed`).
+Skin counts are discovered with `HEAD` requests until the first 404; known
+exceptions use their exact list instead. If a character or skin still cannot
+be found, the tab shows:
+
+> This character needs to be fixed. Report it to the maintainer.
+
+The persona path is
+`trickcal/<percent-encoded folder>/<skeleton stem>`, e.g.
+`trickcal/Vivi%20%28Divine%29/ViviDivine`; the wire payload is
+`sc:trickcal/<folder>/<stem>:<body>*<zoom>`. The default body is `Idle_1`, and
+Trickcal's `Idle_*` clips are recognized as idles. There are no overlay clips;
+`Talk_1` is a body clip, not an automatic talking layer. The offset-pad ghost,
+position/zoom controls and pairing work as for every other source.
+
