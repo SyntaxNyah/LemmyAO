@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref, watch } from "vue";
 import { focusICInput } from "./focus";
+import { useInputHistory } from "./useInputHistory";
 import { mountViewport } from "../../viewport/mount";
 import VoiceSpeakers from "./VoiceSpeakers.vue";
 import PenaltyBars from "./PenaltyBars.vue";
@@ -172,13 +173,6 @@ const layoutVars = computed(() => {
   return vars;
 });
 
-/** Evidence and pair order still live in legacy code; copy them into the draft, then send. */
-function sendMessage() {
-  draft.pair.order = getPairOrder();
-  sendIC();
-  void nextTick(growICInput);
-}
-
 const presenting = computed(() => (draft.evidence >= 0 ? state.evidence[draft.evidence] : undefined));
 
 // Function refs: inside the panels' v-for, plain refs would collect arrays.
@@ -192,6 +186,25 @@ const setICInput = (el: unknown) => {
   if (next) void nextTick(growICInput);
 };
 provide(focusICInput, () => icInput?.focus());
+
+const icHistory = useInputHistory({
+  channel: "ic",
+  value: () => draft.message,
+  setValue: (value) => {
+    draft.message = value;
+  },
+  input: () => icInput,
+  multiline: true,
+});
+
+/** Evidence and pair order still live in legacy code; copy them into the draft, then send. */
+function sendMessage() {
+  draft.pair.order = getPairOrder();
+  const message = draft.message;
+  if (!sendIC()) return;
+  icHistory.record(message);
+  void nextTick(growICInput);
+}
 
 let pushedGroup: HTMLElement | null = null;
 let pushedViewportGroup: HTMLElement | null = null;
@@ -263,6 +276,7 @@ function growICInput() {
 
 /** Enter sends like the old single-line input; Shift+Enter inserts a newline. */
 function onICKeydown(event: KeyboardEvent) {
+  if (icHistory.onKeydown(event)) return;
   if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
   event.preventDefault();
   sendMessage();
@@ -398,6 +412,7 @@ onUnmounted(() => {
             autocomplete="off"
             enterkeyhint="send"
             @keydown="onICKeydown"
+            @input="icHistory.onInput"
           ></textarea>
           <button class="btn btn-primary send" type="submit" aria-label="Send" title="Send">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">

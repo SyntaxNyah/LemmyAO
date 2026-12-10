@@ -3,6 +3,7 @@ import { state, resetSessionState } from "./state";
 import { emit } from "./events";
 import { logNotice } from "./log";
 import { redactLoginWire } from "./redact";
+import { clearInputHistory } from "./inputHistory";
 
 export interface ConnectionOptions {
   /** ws:// or wss:// URL; ignored in local mode. */
@@ -56,6 +57,7 @@ export class Connection {
     makeCurrent(this);
     this.teardown();
     resetSessionState();
+    clearInputHistory();
     const abort = new AbortController();
     this.abort = abort;
     const { local, disableJson } = this.options;

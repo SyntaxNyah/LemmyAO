@@ -6,11 +6,22 @@ import { sendOOC } from "../../core/commands";
 import { exportLog } from "../../dom/exportLog";
 import LinkifiedText from "../components/LinkifiedText.vue";
 import { useStickyScroll } from "./useStickyScroll";
+import { useInputHistory } from "./useInputHistory";
 
 const { el, onScroll, onVisible } = useStickyScroll(() => state.oocLog.at(-1));
 defineExpose({ onVisible });
 
 const message = ref("");
+const messageInput = ref<HTMLInputElement>();
+
+const history = useInputHistory({
+  channel: "ooc",
+  value: () => message.value,
+  setValue: (value) => {
+    message.value = value;
+  },
+  input: () => messageInput.value,
+});
 
 const nameOpen = ref(false);
 const customName = computed({
@@ -26,6 +37,7 @@ function send() {
   const local = LOCAL_COMMANDS[text.toLowerCase()];
   if (local) local();
   else sendOOC(text);
+  history.record(text);
   message.value = "";
 }
 </script>
@@ -70,12 +82,15 @@ function send() {
       </div>
       <form class="composer" @submit.prevent="send">
         <input
+          ref="messageInput"
           v-model="message"
           class="input"
           placeholder="Say something out of character…"
           aria-label="OOC message"
           autocomplete="off"
           enterkeyhint="send"
+          @keydown="history.onKeydown"
+          @input="history.onInput"
         />
         <button
           class="name-toggle"
