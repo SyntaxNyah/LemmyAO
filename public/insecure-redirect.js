@@ -1,9 +1,4 @@
-// Browsers upgrade http links to https, and a cached client.html never reaches the server's
-// redirect, so send a page for an unencrypted server (connect=ws://) back to http here.
-self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
-  if (event.request.mode !== "navigate" || url.protocol !== "https:") return;
-  if (!url.searchParams.get("connect")?.startsWith("ws://")) return;
-  url.protocol = "http:";
-  event.respondWith(Response.redirect(url.href, 302));
-});
+// Legacy URL kept as a no-op for service workers installed before the
+// redirect was removed. nginx serves it with no-store. New workers must not
+// import this file: the http/https redirect belongs in nginx, where it can
+// be audited and changed without being pinned in a browser cache.

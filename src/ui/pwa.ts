@@ -71,7 +71,26 @@ export async function install() {
   if (outcome === "accepted") installed.value = true;
 }
 
-const updateSW = import.meta.env.PROD ? registerSW({ onNeedRefresh: () => (updateReady.value = true) }) : undefined;
+// A tab can stay open across a deploy. Re-check the worker periodically (and
+// when the tab regains focus) so the update card is not missed until the next
+// full navigation. The worker itself is served no-store by nginx.
+const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000;
+const updateSW = import.meta.env.PROD
+  ? registerSW({
+    onNeedRefresh: () => (updateReady.value = true),
+    onRegisteredSW: (_swUrl, registration) => {
+      if (!registration) return;
+      const checkForUpdate = () => {
+        void registration.update();
+      };
+      window.setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL);
+      window.addEventListener("focus", checkForUpdate);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) checkForUpdate();
+      });
+    },
+  })
+  : undefined;
 
 /** Activates the waiting version and reloads the page. */
 export const applyUpdate = () => updateSW?.(true);

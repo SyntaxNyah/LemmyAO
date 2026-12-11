@@ -101,8 +101,9 @@ const pwa = VitePWA({
     // client.html?connect=... must match the precached client.html.
     ignoreURLParametersMatching: [/.*/],
     navigateFallback: null,
-    // Registers its fetch handler before workbox's, so it runs first.
-    importScripts: ["insecure-redirect.js"],
+    // Do not add a custom importScripts file here. nginx serves sw.js and
+    // workbox-*.js with no-store (see scripts/nginx-webao.conf); an extra
+    // imported script would need its own cache busting.
     cleanupOutdatedCaches: true,
     maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
     runtimeCaching: [
