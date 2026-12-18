@@ -30,32 +30,24 @@ import type { Model3dInfo } from "../mmd/types";
 const SOUND_SENTINELS = new Set(["", "0", "1"]);
 const BAD_EFFECTS = new Set(["", "-", "none"]);
 
-let attorneyMarkdown: ReturnType<typeof mlConfig> | null = null;
-export let markdownDisabled = false;
-let markdownInitPromise: Promise<ReturnType<typeof mlConfig> | null> | null = null;
+let markdownPromise: Promise<ReturnType<typeof mlConfig>> | null = null;
 
-const initAttorneyMarkdown = async () => {
-  if (markdownDisabled) {
-    return null;
-  }
-  if (attorneyMarkdown !== null) {
-    return attorneyMarkdown;
-  }
-  if (markdownInitPromise) {
-    return markdownInitPromise;
-  }
-  markdownInitPromise = (async () => {
+/**
+ * The AO colour-code rules. The asset host's chat_config.ini wins when it is
+ * served (stock webAO reads the same file); without it the stock AO2 shortcuts
+ * are used, so raw-text colour codes always render.
+ */
+const loadMarkdown = () => {
+  markdownPromise ??= (async () => {
     try {
       const iniContent = await request(`${AO_HOST}themes/default/chat_config.ini`);
-      attorneyMarkdown = mlConfig(iniContent);
-      return attorneyMarkdown;
+      return mlConfig(iniContent);
     } catch (error) {
-      console.debug("no chat_config.ini (optional); markdown disabled", error);
-      markdownDisabled = true;
-      return null;
+      console.debug("no chat_config.ini (optional); using the stock colour codes", error);
+      return mlConfig();
     }
   })();
-  return markdownInitPromise;
+  return markdownPromise;
 };
 
 export let startFirstTickCheck: boolean;
@@ -136,28 +128,10 @@ const buildChatMsg = (packet: aolib.packets.MSToClient): ChatMsg => {
 // Phase 2: preload assets + finish preparing (async; no DOM mutation)
 // ---------------------------------------------------------------------------
 
-/**
- * Picks the plain-spans fallback when markdown is unavailable, otherwise
- * runs the AO attorney-markdown parser.
- */
+/** Runs the AO colour-code markup over the message, one span per shown character. */
 const parseContent = async (chatmsg: ChatMsg): Promise<HTMLSpanElement[]> => {
-  const colorName = chatmsg.text_color;
-  if (!markdownDisabled) {
-    try {
-      const markdown = await initAttorneyMarkdown();
-      if (markdown) {
-        return markdown.applyMarkdown(chatmsg.content, colorName);
-      }
-    } catch {
-      console.warn("markdown failed");
-    }
-  }
-  return Array.from(chatmsg.content, (letter) => {
-    const span = document.createElement("span");
-    span.innerHTML = letter;
-    span.className = `text_${colorName}`;
-    return span;
-  });
+  const markdown = await loadMarkdown();
+  return markdown.applyMarkdown(chatmsg.content, chatmsg.text_color);
 };
 
 /**
@@ -247,7 +221,7 @@ const prepareICMessage = async (packet: aolib.packets.MSToClient): Promise<ChatM
   }
 
   // Parse content into the per-character HTMLSpanElements for the
-  // typewriter loop. Markdown-aware when available, plain fallback otherwise.
+  // typewriter loop, with the AO colour-code markup applied.
   chatmsg.parsed = await parseContent(chatmsg);
 
   return chatmsg;
