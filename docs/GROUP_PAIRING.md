@@ -7,7 +7,7 @@
 
 Unbounded group pairing. N players form a group; when any member speaks, all
 members render in the roster's front→back order around the speaker (speaker
-included in the ordered list). There is no size limit.
+included in the ordered list). There is no size limit!
 
 ## Wire channels
 
