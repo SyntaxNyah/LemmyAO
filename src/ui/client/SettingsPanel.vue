@@ -18,6 +18,8 @@ import {
 } from "../../voice/voiceUI";
 import { applyLayoutText, editingLayout, layoutChanged, resetLayout } from "./layout";
 import { layoutFileText } from "./layoutFile";
+import { sendOOC } from "../../core/commands";
+import { hubFileName, hubFileText, hubImportCommand, requestHubExport } from "./hubFile";
 import { state } from "../../core/state";
 import queryParser from "../../utils/queryParser";
 import LinkifiedText from "../components/LinkifiedText.vue";
@@ -60,6 +62,7 @@ const SECTIONS: Record<string, string> = {
     "appearance theme modern classic accent colour color font dialogue chatbox courtroom 16:9 widescreen aspect inset offset pan tilt desks penalty bar hp health judge emote emotes sprite sprites page paging buttons grid limit text size scale ctrl wheel panel",
   chat: "chat callwords mention modcall sound text speed blip typing crawl letters message reveal split long queue parts limit delay",
   layout: "layout tabs tab order arrange move split edit mode resize size panels export import share json file favourite favorite favourites favorites character characters star",
+  hub: "hub gm controller layout export import json share download upload file discord catbox link",
   spine: "spine live2d idolmaster shinycolors costume costumes viewer preview dress animations chibi stand",
   log: "log chat log download export transcript txt html",
   server: "server name address software version players description list leave disconnect exit",
@@ -168,6 +171,54 @@ async function importLayoutFile(event: Event) {
   } catch (error) {
     layoutNotice.value = error instanceof Error ? error.message : "Could not import that layout.";
     layoutNoticeError.value = true;
+  }
+}
+
+// --- Hub layout (Nyathena /hub save + /hub import) --------------------------
+const hubInput = ref<HTMLInputElement>();
+const hubBusy = ref(false);
+const hubNotice = ref("");
+const hubNoticeError = ref(false);
+/** The server caps a hub config JSON at 1 MiB; anything bigger is not one. */
+const MAX_HUB_FILE = 1024 * 1024;
+
+const chooseHubFile = () => hubInput.value?.click();
+
+async function exportHubLayout() {
+  hubBusy.value = true;
+  hubNotice.value = "Asking the server for your hub config…";
+  hubNoticeError.value = false;
+  try {
+    const file = await requestHubExport();
+    downloadFile(hubFileText(file), hubFileName(file), "application/json;charset=utf-8");
+    const rooms = file.rooms.length;
+    hubNotice.value = `Hub layout exported (${rooms} room${rooms === 1 ? "" : "s"}). Upload the file to Discord or Catbox to share it as a link.`;
+  } catch (error) {
+    hubNotice.value = error instanceof Error ? error.message : "Could not export the hub layout.";
+    hubNoticeError.value = true;
+  } finally {
+    hubBusy.value = false;
+  }
+}
+
+async function importHubFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  // Re-selecting the same file must fire change again.
+  input.value = "";
+  if (!file) return;
+  if (file.size > MAX_HUB_FILE) {
+    hubNotice.value = "That file is too large to be a hub layout.";
+    hubNoticeError.value = true;
+    return;
+  }
+  try {
+    sendOOC(hubImportCommand(await file.text()));
+    hubNotice.value = "Hub config sent to the server — watch OOC for the result.";
+    hubNoticeError.value = false;
+  } catch (error) {
+    hubNotice.value = error instanceof Error ? error.message : "Could not import that hub layout.";
+    hubNoticeError.value = true;
   }
 }
 
@@ -568,6 +619,35 @@ onBeforeUnmount(() => {
       <p v-if="editingLayout" class="muted">
         Drag the knobs on the seams to resize. Drag a tab onto another tab bar to move it, onto the edge of a panel to
         split it, or onto the edge of the screen for a full-height or full-width panel (in landscape).
+      </p>
+    </section>
+
+    <section v-show="visible('hub')" class="section">
+      <h3>Hub layout</h3>
+      <div class="buttons">
+        <button class="btn" :disabled="hubBusy || state.connection.status !== 'joined'" @click="exportHubLayout">
+          Export hub layout
+        </button>
+        <button class="btn" :disabled="hubBusy || state.connection.status !== 'joined'" @click="chooseHubFile">
+          Import hub layout
+        </button>
+        <input
+          ref="hubInput"
+          class="layout-file"
+          type="file"
+          accept="application/json,.json"
+          aria-label="Choose a hub layout JSON file"
+          @change="importHubFile"
+        />
+      </div>
+      <p class="muted">
+        Export asks the server for your hub's config and saves it as a .json file — stand in your hub as its GM, or be a
+        moderator. Import sends a .json file to the server with <code>/hub import</code> and rebuilds the hub you manage.
+        For a hub too big to paste in chat, upload the file to Discord or Catbox and run
+        <code>/hub import &lt;link&gt;</code> in OOC.
+      </p>
+      <p v-if="hubNotice" :class="hubNoticeError ? 'danger-text' : 'muted'" role="status" data-hub-status>
+        {{ hubNotice }}
       </p>
     </section>
 
