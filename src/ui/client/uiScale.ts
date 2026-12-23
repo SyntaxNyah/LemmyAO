@@ -12,6 +12,7 @@ export const UI_SCALE_ZONES = [
   "players",
   "background",
   "evidence",
+  "iniswap",
   "settings",
 ] as const;
 export type UiScaleZone = (typeof UI_SCALE_ZONES)[number];
@@ -27,6 +28,7 @@ export const UI_SCALE_LABELS: Record<UiScaleZone, string> = {
   players: "Players",
   background: "Background",
   evidence: "Evidence",
+  iniswap: "Iniswap",
   settings: "Settings",
 };
 

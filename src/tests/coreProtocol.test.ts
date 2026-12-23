@@ -437,6 +437,18 @@ describe("commands", () => {
     });
   });
 
+  test("sendIC sends the iniswap folder while keeping our roster slot", () => {
+    joinAs(0);
+    draft.message = "swapped";
+    state.self.iniswap = "Maya";
+    try {
+      expect(sendIC()).toBe(true);
+      expect(outbound.at(-1)).toMatchObject({ $header: "MS", character: "Maya", char_id: 0 });
+    } finally {
+      state.self.iniswap = "";
+    }
+  });
+
   test("long IC messages are queued and later parts drop one-shot effects", async () => {
     joinAs(0);
     setSetting("splitMessages", true);

@@ -1,5 +1,5 @@
 import { parseCharIni, Side, type CharIni } from "aolib-ts";
-import { state, type Emote } from "./state";
+import { ownFolderName, state, type Emote } from "./state";
 import { draft } from "./commands";
 import { settings } from "./settings";
 
@@ -78,6 +78,8 @@ export interface CharacterInfo {
   /** A .pmx model marks a 3D (MMD) character; "" for sprites. */
   model: string;
   ini: CharIni;
+  /** The char.ini exists and parsed. */
+  found: boolean;
   /** The char.ini request failed; the fields are fallbacks. */
   failed: boolean;
 }
@@ -87,7 +89,7 @@ export interface CharacterInfo {
  * resolve to the swapped character). Shares loadCharIni's cache.
  */
 export async function characterInfo(name: string, priority: RequestPriority = "auto"): Promise<CharacterInfo> {
-  const { ini, failed } = await loadCharIni(name, priority);
+  const { ini, found, failed } = await loadCharIni(name, priority);
   const opt = ini.options;
   const side = String(opt.side ?? "").toLowerCase();
   return {
@@ -99,6 +101,7 @@ export async function characterInfo(name: string, priority: RequestPriority = "a
     chatbox: String(opt.chat || opt.category || "").toLowerCase() || "default",
     model: String(opt.model ?? "").toLowerCase(),
     ini,
+    found,
     failed,
   };
 }
@@ -147,32 +150,39 @@ export function setPosition(position: Side | "") {
 
 const RETRY_DELAYS_MS = [1000, 3000];
 
+type FolderLoad = { kind: "loaded"; info: CharacterInfo } | { kind: "superseded" } | { kind: "idle" };
+
+let ownLoadSeq = 0;
+
 /**
- * Loads our character after the server assigns it (PV), ahead of everything
- * else, retrying a failed request before reporting it.
+ * Loads `folder` as the character we play, retrying a failed request before
+ * reporting it. A newer load supersedes one still in flight, so a late answer
+ * never overwrites newer state.
  */
-export async function loadOwnCharacter(charId: number) {
-  const entry = state.characters[charId];
+async function loadOwnCharacterFolder(folder: string): Promise<FolderLoad> {
+  const seq = ++ownLoadSeq;
   state.self.character = null;
-  state.self.characterLoad = entry ? "loading" : "idle";
-  if (!entry) return;
-  let info = await characterInfo(entry.name, "high");
+  state.self.characterLoad = folder ? "loading" : "idle";
+  if (!folder) return { kind: "idle" };
+
+  let info = await characterInfo(folder, "high");
   for (const delay of RETRY_DELAYS_MS) {
-    if (!info.failed || state.self.charId !== charId) break;
+    if (!info.failed || seq !== ownLoadSeq) break;
     await new Promise((r) => setTimeout(r, delay));
-    info = await characterInfo(entry.name, "high");
+    info = await characterInfo(folder, "high");
   }
-  if (state.self.charId !== charId) return;
+  if (seq !== ownLoadSeq) return { kind: "superseded" };
+
   if (info.failed) {
     state.self.characterLoad = "failed";
     // Without the character's files (e.g. an asset host that blocks this site), still allow talking with the stub's emote.
     setPosition(state.self.position);
     useEmote(emotesFromIni(info.ini)[0]);
-    return;
+    return { kind: "loaded", info };
   }
   state.self.characterLoad = "idle";
   state.self.character = {
-    name: entry.name,
+    name: folder,
     showname: info.showname,
     side: info.side,
     emotes: emotesFromIni(info.ini),
@@ -181,4 +191,45 @@ export async function loadOwnCharacter(charId: number) {
   };
   setPosition(state.self.position);
   selectEmote(0);
+  return { kind: "loaded", info };
+}
+
+/**
+ * Loads our character after the server assigns it (PV), ahead of everything
+ * else. A roster pick ends any iniswap.
+ */
+export async function loadOwnCharacter(charId: number) {
+  state.self.iniswap = "";
+  await loadOwnCharacterFolder(state.characters[charId]?.name ?? "");
+}
+
+/** Retries loading the folder we play as (the roster character, or our active iniswap). */
+export async function reloadOwnCharacter() {
+  await loadOwnCharacterFolder(ownFolderName());
+}
+
+/** What came of asking to iniswap into a folder. */
+export type IniswapOutcome = "applied" | "missing" | "failed" | "spectating" | "empty" | "superseded";
+
+/**
+ * Swaps the folder we play as without touching our roster slot: outgoing MS
+ * carries `name` while char_id stays ours. Refused while spectating.
+ */
+export async function applyIniswap(name: string): Promise<IniswapOutcome> {
+  const folder = name.trim();
+  if (state.self.charId < 0) return "spectating";
+  if (!folder) return "empty";
+  state.self.iniswap = folder;
+  const load = await loadOwnCharacterFolder(folder);
+  if (load.kind === "superseded") return "superseded";
+  if (load.kind === "idle") return "empty";
+  if (load.info.failed) return "failed";
+  return load.info.found ? "applied" : "missing";
+}
+
+/** Ends the iniswap and loads the roster character in our slot again. */
+export async function clearIniswap() {
+  if (!state.self.iniswap) return;
+  state.self.iniswap = "";
+  await loadOwnCharacterFolder(state.characters[state.self.charId]?.name ?? "");
 }

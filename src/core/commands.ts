@@ -11,7 +11,7 @@ import {
   type RTAnimation,
 } from "aolib-ts";
 import { currentConnection } from "./connection";
-import { state } from "./state";
+import { ownFolderName, state } from "./state";
 import { on } from "./events";
 import { logNotice } from "./log";
 import { settings, setSetting } from "./settings";
@@ -108,13 +108,13 @@ function emoteModifier(emote: EmoteSpec, sendPreanim: boolean): EmoteModifier {
 
 /** Sends the draft as an IC message. Returns false if there is nothing to send with. */
 export function sendIC(): boolean {
-  const character = state.characters[state.self.charId];
+  const characterName = ownFolderName();
   const { emote } = draft;
-  if (!character || !emote) return false;
+  if (!characterName || !emote) return false;
 
   // A Live2D persona picked in the Live2D tab rides in the emote slot, so
   // supporting clients stream that costume and play the chosen animation mix.
-  const persona = loadPersona(character.name);
+  const persona = loadPersona(characterName);
   const parts = settings.splitMessages
     ? splitICMessage(draft.message, settings.messageSplitLimit)
     : [draft.message];
@@ -123,7 +123,7 @@ export function sendIC(): boolean {
     return {
       desk_modifier: emote.deskModifier,
       preanim: emote.preanim,
-      character: character.name,
+      character: characterName,
       emote: persona ? encodePersona(persona) : emote.anim,
       message,
       side: draft.side,

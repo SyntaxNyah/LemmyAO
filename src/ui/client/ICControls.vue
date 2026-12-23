@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from "vue";
 import { PenaltyBar, RTAnimation, ShoutModifier, Side, TextColor } from "aolib-ts";
-import { state } from "../../core/state";
+import { ownFolderName, state } from "../../core/state";
 import { settings, setSetting } from "../../core/settings";
 import { draft, changeHealth, playTestimony, sendOOC, setMuted } from "../../core/commands";
-import { characterFolder, loadOwnCharacter, selectEmote, setPosition } from "../../core/character";
+import { characterFolder, reloadOwnCharacter, selectEmote, setPosition } from "../../core/character";
 import { RAINBOW, TEXT_COLORS } from "../textColors";
 import EmoteTile from "./EmoteTile.vue";
 import CaretIcon from "./CaretIcon.vue";
@@ -170,7 +170,7 @@ const muteResults = computed(() => {
   return out;
 });
 
-const pickedName = computed(() => state.characters[state.self.charId]?.name ?? "");
+const pickedName = computed(() => ownFolderName());
 </script>
 
 <template>
@@ -216,7 +216,7 @@ const pickedName = computed(() => state.characters[state.self.charId]?.name ?? "
     <p v-else-if="state.self.characterLoad === 'loading'" class="emotes-status" role="status">Loading {{ pickedName }}…</p>
     <p v-else-if="state.self.characterLoad === 'failed'" class="emotes-status" role="alert">
       Couldn't load {{ pickedName }}'s emotes.
-      <button class="btn" @click="loadOwnCharacter(state.self.charId)">Retry</button>
+      <button class="btn" @click="reloadOwnCharacter()">Retry</button>
     </p>
 
     <div class="name-row">

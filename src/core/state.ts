@@ -161,7 +161,13 @@ export interface State {
   self: {
     charId: number;
     areaId: number;
-    /** Loaded char.ini data for `charId`, or null while loading / spectating. */
+    /**
+     * Character folder we play as instead of the roster entry in `charId`
+     * (an iniswap); "" when playing the roster character itself. Outgoing MS
+     * carries this folder while `charId` stays our roster slot.
+     */
+    iniswap: string;
+    /** Loaded char.ini data for the active folder, or null while loading / spectating. */
     character: OwnCharacter | null;
     /** Our character's char.ini: still coming, or failed even after retries. */
     characterLoad: "idle" | "loading" | "failed";
@@ -220,11 +226,15 @@ export function initialState(assetHost = ""): State {
       music: {},
       musicStopped: false,
     },
-    self: { charId: -1, areaId: 0, character: null, characterLoad: "idle", emoteIndex: 0, position: "", side: null, judgeControls: "by_position", moderator: false, muted: [] },
+    self: { charId: -1, areaId: 0, iniswap: "", character: null, characterLoad: "idle", emoteIndex: 0, position: "", side: null, judgeControls: "by_position", moderator: false, muted: [] },
   };
 }
 
 export const state: State = reactive(initialState());
+
+/** The folder we play as: the active iniswap, else the roster character in our slot. */
+export const ownFolderName = () =>
+  state.self.iniswap || state.characters[state.self.charId]?.name || "";
 
 /** Clears everything learned from the server, keeping the asset host and the logs. */
 export function resetSessionState() {

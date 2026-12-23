@@ -16,6 +16,7 @@ import { resizeChatbox } from "../../dom/resizeChatbox";
 import OOCChat from "./OOCChat.vue";
 import BackgroundPanel from "./BackgroundPanel.vue";
 import EvidencePanel from "./EvidencePanel.vue";
+import IniswapPanel from "./IniswapPanel.vue";
 import { state } from "../../core/state";
 import AreasPanel from "./AreasPanel.vue";
 import MusicPanel from "./MusicPanel.vue";
@@ -430,6 +431,7 @@ onUnmounted(() => {
       <BackgroundPanel v-else-if="t.id === 'background'" />
       <EvidencePanel v-else-if="t.id === 'evidence'" />
       <PlayersPanel v-else-if="t.id === 'players'" />
+      <IniswapPanel v-else-if="t.id === 'iniswap'" />
       <SettingsPanel v-else />
     </div>
 

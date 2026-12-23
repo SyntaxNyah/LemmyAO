@@ -1,8 +1,16 @@
 import { describe, test, expect, beforeEach } from "bun:test";
 import { parseCharIni, Side } from "aolib-ts";
-import { emotesFromIni, selectEmote, setPosition } from "../core/character";
+import {
+  applyIniswap,
+  clearIniswap,
+  emotesFromIni,
+  loadOwnCharacter,
+  reloadOwnCharacter,
+  selectEmote,
+  setPosition,
+} from "../core/character";
 import { draft } from "../core/commands";
-import { state } from "../core/state";
+import { ownFolderName, resetSessionState, state } from "../core/state";
 import { setSetting } from "../core/settings";
 
 const INI = `[Options]
@@ -137,5 +145,125 @@ describe("loadCharIni", () => {
     expect(await loadCharIni("Ghost")).toMatchObject({ found: false, failed: false });
     await loadCharIni("Ghost");
     expect(calls).toBe(1);
+  });
+});
+
+describe("iniswap", () => {
+  const INI_EDGEWORTH = "[Options]\nname = Edgeworth\nshowname = Miles Edgeworth\nside = pro\n[Emotions]\nnumber = 1\n1 = Normal#-#normal#0#1\n";
+  const INI_MAYA = "[Options]\nname = Maya\nshowname = Maya Fey\nside = wit\n[Emotions]\nnumber = 2\n1 = Wink#-#normal#0#1\n2 = Point#point#normal#1#1\n";
+
+  let requested: string[];
+
+  /** Serves the given char.ini files (folder names lowercased); anything else is 404. */
+  function serveInis(files: Record<string, string>) {
+    requested = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requested.push(url);
+      for (const [folder, body] of Object.entries(files)) {
+        if (url.endsWith(`/characters/${folder.toLowerCase()}/char.ini`)) return new Response(body);
+      }
+      return new Response("", { status: 404 });
+    }) as unknown as typeof fetch;
+  }
+
+  beforeEach(() => {
+    state.server.assetHost = "https://swap-base.test/base/";
+    state.self.charId = 1;
+    state.self.iniswap = "";
+    state.self.character = null;
+    state.self.characterLoad = "idle";
+    state.self.position = "";
+    state.characters = [
+      { name: "Phoenix", description: "", evidence: "", taken: false },
+      { name: "Edgeworth", description: "", evidence: "", taken: false },
+    ];
+  });
+
+  test("applyIniswap loads the swapped folder without changing the roster slot", async () => {
+    serveInis({ Edgeworth: INI_EDGEWORTH, Maya: INI_MAYA });
+    expect(await applyIniswap("  Maya  ")).toBe("applied");
+    expect(state.self.charId).toBe(1);
+    expect(state.self.iniswap).toBe("Maya");
+    expect(ownFolderName()).toBe("Maya");
+    expect(state.self.character).toMatchObject({ name: "Maya", showname: "Maya Fey", side: Side.wit });
+    expect(state.self.character!.emotes.map((e) => e.label)).toEqual(["Wink", "Point"]);
+    expect(requested.some((url) => url.endsWith("/characters/maya/char.ini"))).toBe(true);
+  });
+
+  test("spectators cannot iniswap", async () => {
+    serveInis({ Maya: INI_MAYA });
+    state.self.charId = -1;
+    expect(await applyIniswap("Maya")).toBe("spectating");
+    expect(state.self.iniswap).toBe("");
+    expect(requested).toEqual([]);
+  });
+
+  test("an empty name is refused", async () => {
+    serveInis({ Maya: INI_MAYA });
+    expect(await applyIniswap("   ")).toBe("empty");
+    expect(state.self.iniswap).toBe("");
+    expect(requested).toEqual([]);
+  });
+
+  test("a folder without a char.ini still swaps and reports it as missing", async () => {
+    state.server.assetHost = "https://swap-missing.test/base/";
+    serveInis({ Maya: INI_MAYA });
+    expect(await applyIniswap("Nobody")).toBe("missing");
+    expect(state.self.iniswap).toBe("Nobody");
+    expect(state.self.character).toMatchObject({ name: "Nobody", showname: "Nobody" });
+  });
+
+  test("clearing the swap loads the roster character again", async () => {
+    serveInis({ Edgeworth: INI_EDGEWORTH, Maya: INI_MAYA });
+    await applyIniswap("Maya");
+    await clearIniswap();
+    expect(state.self.iniswap).toBe("");
+    expect(ownFolderName()).toBe("Edgeworth");
+    expect(state.self.character).toMatchObject({ name: "Edgeworth", showname: "Miles Edgeworth" });
+  });
+
+  test("a roster pick ends the swap", async () => {
+    serveInis({ Edgeworth: INI_EDGEWORTH, Maya: INI_MAYA });
+    await applyIniswap("Maya");
+    await loadOwnCharacter(1);
+    expect(state.self.iniswap).toBe("");
+    expect(state.self.character?.name).toBe("Edgeworth");
+  });
+
+  test("reloading retries the active swap rather than dropping it", async () => {
+    serveInis({ Edgeworth: INI_EDGEWORTH, Maya: INI_MAYA });
+    await applyIniswap("Maya");
+    state.self.character = null;
+    await reloadOwnCharacter();
+    expect(state.self.iniswap).toBe("Maya");
+    expect(state.self.character?.name).toBe("Maya");
+  });
+
+  test("a slow swap that answers after a newer one is ignored", async () => {
+    state.server.assetHost = "https://swap-race.test/base/";
+    let releaseSlow!: () => void;
+    const slow = new Promise<void>((resolve) => (releaseSlow = resolve));
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/characters/maya/char.ini")) {
+        await slow;
+        return new Response(INI_MAYA);
+      }
+      return new Response(INI_EDGEWORTH);
+    }) as unknown as typeof fetch;
+
+    const first = applyIniswap("Maya");
+    expect(await applyIniswap("Edgeworth")).toBe("applied");
+    releaseSlow();
+    expect(await first).toBe("superseded");
+    expect(state.self.iniswap).toBe("Edgeworth");
+    expect(state.self.character?.name).toBe("Edgeworth");
+  });
+
+  test("a new session starts without an iniswap", () => {
+    state.self.iniswap = "Maya";
+    resetSessionState();
+    expect(state.self.iniswap).toBe("");
   });
 });

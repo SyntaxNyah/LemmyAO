@@ -1,4 +1,4 @@
-export type TabId = "viewport" | "emotes" | "log" | "live2d" | "ooc" | "areas" | "music" | "background" | "evidence" | "players" | "settings";
+export type TabId = "viewport" | "emotes" | "log" | "live2d" | "ooc" | "areas" | "music" | "background" | "evidence" | "players" | "iniswap" | "settings";
 
 export interface TabDef {
   id: TabId;
@@ -16,5 +16,6 @@ export const DEFAULT_TABS: TabDef[] = [
   { id: "players", label: "Players" },
   { id: "background", label: "Background" },
   { id: "evidence", label: "Evidence" },
+  { id: "iniswap", label: "Iniswap" },
   { id: "settings", label: "Settings" },
 ];

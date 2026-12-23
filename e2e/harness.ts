@@ -50,6 +50,21 @@ for (const name of ["phoenix", "edgeworth"]) {
   ASSETS[`/characters/${name}/(b)normal.png`] = png([0, 0, 200]);
   ASSETS[`/characters/${name}/slam.apng`] = apng(PREANIM_FRAMES);
 }
+// Not in the demo roster, so only an iniswap can reach it. Its emote names differ from every roster character's.
+ASSETS["/characters/maya/char.ini"] = `[Options]
+name = Maya
+showname = Maya Fey
+side = def
+blips = female
+
+[Emotions]
+number = 2
+1 = Wink#-#normal#0#1
+2 = Point#point#normal#1#1
+`;
+for (const sprite of ["(a)normal.png", "(b)normal.png", "(a)point.png", "(b)point.png"]) {
+  ASSETS[`/characters/maya/${sprite}`] = png([210, 160, 20]);
+}
 
 const TYPES: Record<string, string> = {
   ".png": "image/png",
