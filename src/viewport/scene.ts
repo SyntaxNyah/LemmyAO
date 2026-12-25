@@ -8,7 +8,6 @@ import { resizeChatbox } from "../dom/resizeChatbox";
 import { DeskModifier, EmoteModifier, Flip, ShoutModifier, Side } from "aolib-ts";
 import { renderGroupPeers, membersFromAdditionalChars } from "./groupRender";
 import { setupCharacterSlot } from "./mmd/applyEmote";
-import { setupSpineCharacterSlot } from "./spine/applyEmote";
 import { charLayer, els } from "./elements";
 import { viewportState } from "./state";
 import { set_side } from "./utils/setSide";
@@ -154,12 +153,11 @@ export const setScene = (chatmsg: ChatMsg) => {
 
 
   const preloaded = chatmsg.preloadedAssets!;
-  // 3D characters render into a Babylon canvas and spine characters into a
-  // PIXI one, both placed in this slot; 2D ones keep the sprite <img>. The
-  // setup calls tear the canvases down when the speaker isn't their format.
+  // A 3D character renders into a Babylon canvas placed in this slot; 2D ones
+  // keep the sprite <img>. The setup call tears the canvas down when the
+  // speaker isn't an MMD model.
   setupCharacterSlot(chatmsg.side, chatmsg.model3d);
-  setupSpineCharacterSlot(chatmsg.side, chatmsg.modelSpine, chatmsg.modelSpinePair);
-  if (!chatmsg.model3d && !chatmsg.modelSpine) {
+  if (!chatmsg.model3d) {
     // Without a shout the preanim starts on the first tick; showing it now
     // avoids flashing the idle sprite for that tick. With a shout, the idle
     // sprite waits under the bubble so the preanim doesn't start early.
@@ -167,8 +165,7 @@ export const setScene = (chatmsg: ChatMsg) => {
     setEmoteFromUrl(preanimNow ? preloaded.preanimUrl : preloaded.idleUrl, false, chatmsg.side);
   }
   if (chatmsg.paired_name) {
-    // A spine pair draws its own canvas; the idle sprite would show through.
-    if (!chatmsg.modelSpinePair) setEmoteFromUrl(preloaded.pairIdleUrl, true, chatmsg.side);
+    setEmoteFromUrl(preloaded.pairIdleUrl, true, chatmsg.side);
   }
 
   // Group pairing: draw the full ordered roster around the speaker from the
@@ -233,21 +230,8 @@ export const setScene = (chatmsg: ChatMsg) => {
           : 0;
     pairLayers.style.left = `${baseLeft + (chatmsg.paired_offset?.x ?? 0)}%`;
     pairLayers.style.top = `${chatmsg.paired_offset?.y ?? 0}%`;
-    // A spine pair pans its render like the speaker: freeze the slot so its
-    // canvas edge can't slice the rig, and keep only the side base-left.
-    if (chatmsg.modelSpinePair) {
-      pairLayers.style.left = `${baseLeft}%`;
-      pairLayers.style.top = "0%";
-    }
-    // A spine character pans its render instead: the canvas is glued to the
-    // slot, so moving the slot would slide the canvas edge into the rig.
-    if (chatmsg.modelSpine) {
-      charLayers.style.left = `${baseLeft}%`;
-      charLayers.style.top = "0%";
-    } else {
-      charLayers.style.left = `${baseLeft + (chatmsg.offset?.x ?? 0)}%`;
-      charLayers.style.top = `${chatmsg.offset?.y ?? 0}%`;
-    }
+    charLayers.style.left = `${baseLeft + (chatmsg.offset?.x ?? 0)}%`;
+    charLayers.style.top = `${chatmsg.offset?.y ?? 0}%`;
 
     // Pair order: 0 = speaker in front (default), 1 = speaker behind. The pair
     // layer precedes the char layer in the DOM, so the speaker stacks on top by

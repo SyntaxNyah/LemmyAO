@@ -15,7 +15,6 @@ import { ownFolderName, state } from "./state";
 import { on } from "./events";
 import { logNotice } from "./log";
 import { settings, setSetting } from "./settings";
-import { encodePersona, loadPersona } from "../spine/persona";
 import { ICQueue } from "./icQueue";
 import { splitICMessage } from "./messageSplit";
 
@@ -112,9 +111,6 @@ export function sendIC(): boolean {
   const { emote } = draft;
   if (!characterName || !emote) return false;
 
-  // A Live2D persona picked in the Live2D tab rides in the emote slot, so
-  // supporting clients stream that costume and play the chosen animation mix.
-  const persona = loadPersona(characterName);
   const parts = settings.splitMessages
     ? splitICMessage(draft.message, settings.messageSplitLimit)
     : [draft.message];
@@ -124,7 +120,7 @@ export function sendIC(): boolean {
       desk_modifier: emote.deskModifier,
       preanim: emote.preanim,
       character: characterName,
-      emote: persona ? encodePersona(persona) : emote.anim,
+      emote: emote.anim,
       message,
       side: draft.side,
       // Servers reject an empty sfx slot; "0" means none.

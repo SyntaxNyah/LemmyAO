@@ -72,9 +72,8 @@ const TYPES: Record<string, string> = {
   ".opus": "audio/wav",
   ".ini": "text/plain",
   ".json": "application/json",
-  ".atlas": "text/plain; charset=utf-8",
 };
-const ASSET_PATH = /^\/((characters|sounds|misc|background|themes|evidence|shinycolors)\/|evidence\.json$)/;
+const ASSET_PATH = /^\/((characters|sounds|misc|background|themes|evidence)\/|evidence\.json$)/;
 
 export interface Server {
   url: string;
@@ -216,11 +215,7 @@ export async function openClient(browser: Browser, server: Server, options: Page
 export async function joinAs(page: Page, name: string) {
   await page.waitForSelector(".sheet .tile .pick");
   await page.evaluate((n) => ([...document.querySelectorAll(".sheet .tile .pick")].find((e) => e.textContent?.includes(n)) as HTMLElement).click(), name);
-  // Live2D-model characters hide the sprite grid and show a note instead.
-  await page.waitForFunction(
-    () => document.querySelectorAll(".emotes .tile").length === 2 || !!document.querySelector("[data-live2d-note]"),
-    { timeout: 15000 },
-  );
+  await page.waitForFunction(() => document.querySelectorAll(".emotes .tile").length === 2, { timeout: 15000 });
   await page.evaluate(() => {
     const rec = (window as unknown as { __rec: Recording }).__rec;
     const log = (what: string) => rec.visuals.push([performance.now(), what]);
@@ -239,7 +234,6 @@ export async function joinAs(page: Page, name: string) {
 
 /** Sends an IC message through the UI. */
 export async function say(page: Page, text: string, options: { emote?: number; shout?: string } = {}) {
-  // Live2D characters hide the sprite emote grid; the draft already has an emote.
   const tiles = await page.$$(".emotes .tile");
   if (tiles.length > 0) await tiles[Math.min(options.emote ?? 0, tiles.length - 1)].click();
   await page.evaluate((shout) => {

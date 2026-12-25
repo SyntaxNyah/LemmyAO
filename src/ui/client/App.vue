@@ -7,7 +7,6 @@ import VoiceSpeakers from "./VoiceSpeakers.vue";
 import PenaltyBars from "./PenaltyBars.vue";
 import ICLog from "./ICLog.vue";
 import ICControls from "./ICControls.vue";
-import Live2DPanel from "./Live2DPanel.vue";
 import SettingsPanel from "./SettingsPanel.vue";
 import { DEFAULT_TABS, type TabId } from "./tabs";
 import { draft, sendIC } from "../../core/commands";
@@ -424,7 +423,6 @@ onUnmounted(() => {
       </div>
       <ICControls v-else-if="t.id === 'emotes'" />
       <ICLog v-else-if="t.id === 'log'" :ref="keepRef('log')" />
-      <Live2DPanel v-else-if="t.id === 'live2d'" />
       <OOCChat v-else-if="t.id === 'ooc'" :ref="keepRef('ooc')" />
       <AreasPanel v-else-if="t.id === 'areas'" />
       <MusicPanel v-else-if="t.id === 'music'" />
@@ -519,7 +517,6 @@ onUnmounted(() => {
 /* While the offset ghost is visible it is the only animated character: the
    live rig underneath would otherwise play the same animation at a different
    phase/offset (the double-animation overlay bug). */
-.viewport-frame.offset-previewing :deep(.client_char_spine),
 .viewport-frame.offset-previewing :deep(.client_char_3d),
 .viewport-frame.offset-previewing :deep(.client_char > img) {
   visibility: hidden;

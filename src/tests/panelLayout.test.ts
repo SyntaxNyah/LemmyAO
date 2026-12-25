@@ -64,7 +64,19 @@ describe("panel layout", () => {
 
   test("reordering inside a group lands where it was dropped", () => {
     const l = moveTab(defaultLayout(), "log", SIDE, 3);
-    expect(allGroups(l)[2].group.tabs.slice(0, 4)).toEqual(["live2d", "ooc", "log", "areas"]);
+    expect(allGroups(l)[2].group.tabs.slice(0, 4)).toEqual(["ooc", "areas", "log", "music"]);
+  });
+
+  test("the Live2D tab is gone from the tab set", () => {
+    expect(ALL).not.toContain("live2d");
+    expect(flatTabs(defaultLayout()).sort()).toEqual([...ALL].sort());
+  });
+
+  test("a saved layout naming the removed Live2D tab is repaired without it", () => {
+    const saved = { root: { kind: "group", tabs: ["live2d"], active: "live2d", size: 1 } };
+    const l = loadLayout(JSON.stringify(saved), []);
+    expect(flatTabs(l)).not.toContain("live2d");
+    expect(flatTabs(l).sort()).toEqual([...ALL].sort());
   });
 
   test("splitting beside a stacked group divides only that group", () => {

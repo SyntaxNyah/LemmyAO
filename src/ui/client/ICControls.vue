@@ -175,7 +175,7 @@ const pickedName = computed(() => ownFolderName());
 
 <template>
   <div class="ic-controls">
-    <template v-if="character && (!character.live2d || !settings.live2d)">
+    <template v-if="character">
       <div class="emotes" role="listbox" aria-label="Emotes">
         <EmoteTile
           v-for="(emote, i) in visibleEmotes"
@@ -210,9 +210,6 @@ const pickedName = computed(() => ownFolderName());
         </button>
       </nav>
     </template>
-    <p v-else-if="character?.live2d" class="emotes-status" role="status" data-live2d-note>
-      Live2D character — pick her costume and animation in the <strong>Live2D</strong> tab. Her sprite buttons are hidden.
-    </p>
     <p v-else-if="state.self.characterLoad === 'loading'" class="emotes-status" role="status">Loading {{ pickedName }}…</p>
     <p v-else-if="state.self.characterLoad === 'failed'" class="emotes-status" role="alert">
       Couldn't load {{ pickedName }}'s emotes.

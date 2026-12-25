@@ -43,8 +43,6 @@ export interface OwnCharacter {
   emotes: Emote[];
   /** The char.ini `model` value ("" for sprites). */
   model: string;
-  /** A `shinycolors:` character: the sprite grid is hidden in favour of the Live2D tab. */
-  live2d: boolean;
 }
 
 export interface Evidence {

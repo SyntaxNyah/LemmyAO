@@ -6,8 +6,7 @@ canvas is reparented into whichever `.client_char` slot is speaking, so
 flipping, offsets and panning keep working.
 
 Babylon is **only downloaded the first time a 3D character speaks** — 2D
-sessions never load it. Spine characters (`.json`) use a separate pipeline;
-see [SPINE.md](SPINE.md).
+sessions never load it.
 
 ## Making a character
 

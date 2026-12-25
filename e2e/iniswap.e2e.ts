@@ -71,7 +71,7 @@ describe("iniswap", () => {
     await page.waitForFunction(() => document.querySelector('[aria-label="In-character log"]')?.textContent?.includes("as maya"));
     const swapped = lastMS(page)!;
     expect(swapped[2]).toBe("Maya");
-    expect(swapped[8]).toBe("4"); // Phoenix's roster slot
+    expect(swapped[8]).toBe("3"); // Phoenix's roster slot
 
     await page.click("[data-iniswap-reset]");
     await page.waitForFunction(() => [...document.querySelectorAll(".emotes .tile")].some((t) => t.getAttribute("title") === "Normal"));
@@ -82,7 +82,7 @@ describe("iniswap", () => {
     await page.waitForFunction(() => document.querySelector('[aria-label="In-character log"]')?.textContent?.includes("as phoenix"));
     const restored = lastMS(page)!;
     expect(restored[2]).toBe("Phoenix");
-    expect(restored[8]).toBe("4");
+    expect(restored[8]).toBe("3");
   });
 
   test("fetching the list reads iniswap.txt, filters it, and swaps to a picked entry", async () => {
@@ -150,7 +150,7 @@ describe("iniswap", () => {
     await setEditMode(page, true);
     const viewport = await rect(page, '.slot[data-drop-slot="g.0.0"]');
     await dragTab(page, "iniswap", viewport.left + viewport.width / 2, viewport.top + 24);
-    const side = ["log", "live2d", "ooc", "areas", "music", "players", "background", "evidence", "settings"];
+    const side = ["log", "ooc", "areas", "music", "players", "background", "evidence", "settings"];
     expect(await layoutTree(page)).toEqual({ row: [{ column: [["iniswap"], ["viewport"], ["emotes"]] }, side] });
     expect(await panelsOnSlots(page)).toBe(true);
   });

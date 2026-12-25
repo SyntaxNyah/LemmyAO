@@ -150,12 +150,12 @@ describe("per-panel Ctrl+wheel text sizing", () => {
             size: 2.1,
             children: [
               { kind: "group", tabs: ["viewport"], active: "viewport", size: 2.4 },
-              { kind: "group", tabs: ["emotes", "live2d"], active: "emotes", size: 1 },
+              { kind: "group", tabs: ["emotes", "ooc"], active: "emotes", size: 1 },
             ],
           },
           {
             kind: "group",
-            tabs: ["log", "ooc", "areas", "music", "players", "background", "evidence", "settings"],
+            tabs: ["log", "areas", "music", "players", "background", "evidence", "settings"],
             active: "log",
             size: 1,
           },

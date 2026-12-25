@@ -14,10 +14,7 @@ import { buildTimeline, type TimelineEvent } from "./timeline";
 import type { MessageSounds } from "./player";
 import { getMmdController } from "./mmd";
 import type { Model3dInfo } from "./mmd/types";
-import { getSpineController } from "./spine";
-import type { SpineInfo } from "./spine/types";
-import { clampZoom, decodePersona, loadPersona, ZOOM_DEFAULT, type WirePersona } from "../spine/persona";
-import { characterInfo, emotesFromIni, modelFormat, type CharacterInfo } from "../core/character";
+import { characterInfo, modelFormat, type CharacterInfo } from "../core/character";
 
 const SOUND_SENTINELS = new Set(["", "0", "1"]);
 
@@ -143,72 +140,6 @@ const prepare3dModel = async (
 };
 
 /**
- * Detects whether the speaking character is a spine model (char.ini
- * `model = *.json`) and, if so, loads its skeleton and measures the
- * preanim from the animation's authored duration. Returns null for every
- * other character (leaving the 2D path untouched).
- */
-const prepareSpineModel = async (
-  char: CharacterInfo,
-  chatmsg: ChatMsg,
-  hasPreanim: boolean,
-): Promise<SpineInfo | null> => {
-  // Rendering off (low-end GPU / crash fallback): never build a skeleton.
-  if (!settings.live2d) return null;
-  // A Live2D persona rides in the emote field: every supporting client
-  // streams that costume from the API, whatever the char.ini model says.
-  const persona = decodePersona(chatmsg.sprite);
-  if (persona) {
-    const controller = await getSpineController();
-    // Personas have no separate preanim clip: the Preanim checkbox shows up
-    // as the wire's emote_modifier, and it asks for the clip's intro.
-    const playIntro = chatmsg.emote_modifier === EmoteModifier.preanim;
-    return controller ? controller.preloadStreamed(AO_HOST, chatmsg.name, persona, playIntro) : null;
-  }
-
-  const format = modelFormat(char.model);
-  if (format !== "spine" && format !== "spine-api") return null;
-
-  const controller = await getSpineController();
-  if (!controller) return null;
-
-  // The wire only carries the emote's anim; preanim comes from its char.ini block.
-  const emoteDef = char.ini.emotes?.find(
-    (e: { anim?: string }) => (e.anim ?? "").toLowerCase() === chatmsg.sprite,
-  );
-  const preanim = emoteDef?.preanim
-    ? String(emoteDef.preanim).toLowerCase()
-    : hasPreanim
-      ? chatmsg.preanim
-      : null;
-
-  return controller.preload(AO_HOST, chatmsg.name, char.model, chatmsg.sprite, preanim, hasPreanim);
-};
-
-/**
- * Resolves a paired character's persona into spine render data. Personas come
- * from the server-relayed `paired_emote` (the partner's latest emote, which is
- * their `sc:` payload when they have one) or, client-side, from the persona
- * this browser saved for that character name. Pair characters never talk, so
- * no preanim is measured. Returns null for plain sprite pairs.
- */
-const prepareSpinePair = async (chatmsg: ChatMsg): Promise<SpineInfo | null> => {
-  if (!settings.live2d) return null;
-  if (!chatmsg.paired_name) return null;
-  const saved = decodePersona(chatmsg.paired_emote) ?? loadPersona(chatmsg.paired_name);
-  if (!saved) return null;
-  const persona: WirePersona = {
-    enzaId: saved.enzaId,
-    path: saved.path,
-    body: saved.body,
-    overlays: saved.overlays,
-    zoom: clampZoom(saved.zoom ?? ZOOM_DEFAULT),
-  };
-  const controller = await getSpineController("pair");
-  return controller ? controller.preloadStreamed(AO_HOST, chatmsg.paired_name, persona, false, { pair: true }) : null;
-};
-
-/**
  * Finishes preparing the chatmsg: resolves all async work (asset
  * preload, markdown parsing) and computes derived render-loop flags.
  * No DOM mutation here -- only state on the chatmsg object itself.
@@ -219,14 +150,6 @@ export const prepareMessage = async (
   // By the folder name the message carries, so iniswaps show the swapped character.
   const char = await characterInfo(packet.character);
   const chatmsg = buildChatMsg(packet, char);
-
-  // Live2D rendering is off (low-end GPU, or the crash fallback): a persona's
-  // `sc:` emote is not a 2D sprite name, so show the character's default emote
-  // instead of an invisible speaker. The wire copy is untouched.
-  if (!settings.live2d && decodePersona(chatmsg.sprite)) {
-    const fallback = emotesFromIni(char.ini).find((emote) => emote.anim);
-    if (fallback) chatmsg.sprite = fallback.anim;
-  }
 
   // Preload all assets in parallel; primes browser cache.
   chatmsg.preloadedAssets = await preloadMessageAssets(
@@ -251,20 +174,6 @@ export const prepareMessage = async (
     chatmsg.preanimdelay = chatmsg.model3d.preanimDurationMs;
     chatmsg.startspeaking = chatmsg.model3d.preanimDurationMs <= 0;
   }
-
-  // Spine character detection + skeleton preload (char.ini `model = *.json`).
-  // Its preanim length comes from the animation's authored duration.
-  chatmsg.modelSpine = await prepareSpineModel(char, chatmsg, hasPreanim);
-  if (chatmsg.modelSpine) {
-    chatmsg.preanimdelay = chatmsg.modelSpine.preanimDurationMs;
-    chatmsg.startspeaking = chatmsg.modelSpine.preanimDurationMs <= 0;
-  }
-
-  // The paired character may stream a persona too. Server-relayed
-  // `paired_emote` carries the partner's latest emote (their `sc:` payload
-  // when they have one); otherwise the persona this browser saved for that
-  // character is used. Pair characters never talk, so no preanim handling.
-  chatmsg.modelSpinePair = await prepareSpinePair(chatmsg);
 
   // `~~prefix` centers the chat text; strip the marker from content.
   if (chatmsg.content.startsWith("~~")) {

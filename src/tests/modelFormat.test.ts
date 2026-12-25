@@ -7,15 +7,12 @@ describe("modelFormat", () => {
     expect(modelFormat("Model.PMX")).toBe("mmd");
   });
 
-  test("a .json model is a spine skeleton", () => {
-    expect(modelFormat("data.json")).toBe("spine");
-    expect(modelFormat("  DATA.JSON  ")).toBe("spine");
-  });
-
-  test("a shinycolors: spec streams a ShinyColors costume", () => {
-    expect(modelFormat("shinycolors:1040260010")).toBe("spine-api");
-    expect(modelFormat("ShinyColors:26")).toBe("spine-api");
-    expect(modelFormat("shinycolors:spine/idols/stand/1040260010/")).toBe("spine-api");
+  test("spine models are no longer recognised", () => {
+    expect(modelFormat("data.json")).toBeNull();
+    expect(modelFormat("  DATA.JSON  ")).toBeNull();
+    expect(modelFormat("shinycolors:1040260010")).toBeNull();
+    expect(modelFormat("ShinyColors:26")).toBeNull();
+    expect(modelFormat("shinycolors:spine/idols/stand/1040260010/")).toBeNull();
   });
 
   test("anything else keeps the 2D sprites", () => {

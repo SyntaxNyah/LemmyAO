@@ -31,10 +31,10 @@ const DEMO_LOGIN_PASS = "secret";
 const JSON_MODE = process.env.DEMO_JSON === "1";
 
 // Character roster offered to clients. Names must match character folders
-// (lowercased) under the asset host. The local dev-assets 3D characters, a
-// spine-capable name for that pipeline, plus a couple of vanilla names for 2D
-// testing. ROSTER_SIZE=5000 pads it with generated names, to test large servers.
-const ROSTER = ["Fenomeno3D", "test3d", "1127-cti", "SpineTest", "Phoenix", "Edgeworth"];
+// (lowercased) under the asset host. The local dev-assets 3D characters, plus
+// a couple of vanilla names for 2D testing. ROSTER_SIZE=5000 pads it with
+// generated names, to test large servers.
+const ROSTER = ["Fenomeno3D", "test3d", "1127-cti", "Phoenix", "Edgeworth"];
 for (let i = ROSTER.length; i < Number(process.env.ROSTER_SIZE ?? 0); i++) ROSTER.push(`Extra${String(i).padStart(4, "0")}`);
 // Areas come first in the SM list; everyone shares one room regardless of area.
 const AREAS = ["Demo Area", "Courtroom", "Lobby"];
@@ -76,7 +76,7 @@ type DemoPlayer = {
   charId: number;
   showName: string;
   area: number;
-  /** The emote field of their latest MS (a persona payload when they have one). */
+  /** The emote field of their latest MS. */
   lastEmote: string;
 };
 const players = new Map<ClientSession, DemoPlayer>();
@@ -204,7 +204,7 @@ function setupSession(ws: { send(data: string): void }, assetUrl: string): Clien
     const emote = String((packet as { emote?: string }).emote ?? "");
     if (me) me.lastEmote = emote;
     // Pair fields are server-owned: fill the partner's name and their latest
-    // emote (persona payload included) from the character the sender paired.
+    // emote from the character the sender paired.
     const pairedCharId = Number((packet as { paired_charid?: number }).paired_charid ?? -1);
     let outbound = packet as unknown as Record<string, unknown>;
     if (pairedCharId >= 0) {
@@ -282,28 +282,6 @@ function setupSession(ws: { send(data: string): void }, assetUrl: string): Clien
 // Lets a client served from elsewhere (e.g. the Vite dev server) use these assets.
 const CORS = { "Access-Control-Allow-Origin": "*" };
 
-// Same-origin proxy for the ShinyColors costume files: cf-static.shinycolors.moe
-// sends no CORS headers, and caching here keeps that host quiet.
-const SHINYCOLORS_CDN = "https://cf-static.shinycolors.moe";
-
-async function proxyShinycolors(pathname: string): Promise<Response> {
-  const path = pathname.slice("/shinycolors".length);
-  if (path.includes("..")) return new Response("Bad path", { status: 400 });
-  try {
-    const upstream = await fetch(`${SHINYCOLORS_CDN}${path}`);
-    if (!upstream.ok) return new Response("", { status: upstream.status });
-    return new Response(upstream.body, {
-      headers: {
-        "Content-Type": upstream.headers.get("content-type") ?? "application/octet-stream",
-        "Cache-Control": "public, max-age=31536000, immutable",
-        ...CORS,
-      },
-    });
-  } catch {
-    return new Response("Upstream unavailable", { status: 502 });
-  }
-}
-
 const staticFile = async (pathname: string): Promise<Response | null> => {
   const built = Bun.file(`./dist${pathname === "/" ? "/index.html" : pathname}`);
   if (await built.exists()) return new Response(built, { headers: CORS });
@@ -323,7 +301,6 @@ const server = Bun.serve<{ session: ClientSession | null; assetUrl: string }>({
       return new Response("WebSocket upgrade failed", { status: 400 });
     }
     const url = new URL(req.url);
-    if (url.pathname.startsWith("/shinycolors/")) return proxyShinycolors(url.pathname);
     return (await staticFile(url.pathname)) ?? new Response("Not found", { status: 404 });
   },
   websocket: {
