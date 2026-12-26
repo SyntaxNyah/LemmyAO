@@ -9,8 +9,8 @@ await rm("./dist", { recursive: true, force: true });
 await cp("./public", "./dist", { recursive: true });
 
 // The two pages have disjoint code, so build each HTML entrypoint on its own.
-// `splitting` is on so dynamic imports (the opus WASM fallback in voice.ts) stay
-// lazy in their own chunk. Bun's HTML bundler handles CSS + hashed assets, but
+// `splitting` is on so dynamic imports (the MMD controller) stay lazy in their
+// own chunk. Bun's HTML bundler handles CSS + hashed assets, but
 // under splitting it points the emitted <script> at the wrong chunk (a shared
 // babylon-mmd shader chunk) while the real code lands in the chunk it tags as
 // the "entry-point" output. Repoint the module <script> at that entry chunk.

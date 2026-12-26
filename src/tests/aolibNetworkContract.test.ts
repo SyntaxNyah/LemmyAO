@@ -9,7 +9,7 @@ import * as wire from "aolib-ts/wire";
 
 // Every standard AO header LemmyAO drives through the typed send/on API. aolib-ts
 // must cover all of these. AE/AM/AN (pagination cursors) were dropped from both
-// the spec and LemmyAO; VS_* are a LemmyAO transport extension that rides the
+// the spec and LemmyAO; group pairing (GP) is a Nyathena extension that rides the
 // custom channel instead (see below), so neither group is listed here.
 const LEMMY_HEADERS = [
   "ARUP", "ASS", "AUTH", "BB", "BD", "BN", "CC", "CH",
@@ -17,13 +17,6 @@ const LEMMY_HEADERS = [
   "HI", "HP", "ID", "JD", "KB", "KK", "LE", "MA", "MC", "MS", "PE", "PN",
   "PR", "PU", "PV", "RC", "RD", "RM", "RMC", "RT", "SC", "SI", "SM", "SP",
   "TI", "ZZ",
-];
-
-// LemmyAO's voice extension. Not part of the AO meta spec, so aolib-ts must NOT
-// model these; LemmyAO carries them over sendCustom/onCustom with its own codecs
-// (src/voice/vsPackets.ts). If aolib-ts ever adopts them, this flags the move.
-const VS_HEADERS = [
-  "VS_AUDIO", "VS_CAPS", "VS_FRAME", "VS_JOIN", "VS_LEAVE", "VS_PEERS", "VS_SPEAK",
 ];
 
 describe("aolib-ts packet coverage", () => {
@@ -37,18 +30,13 @@ describe("aolib-ts packet coverage", () => {
     expect(missing).toEqual([]);
   });
 
-  it("does not model LemmyAO's VS_* voice extension", () => {
-    const adopted = VS_HEADERS.filter((h) => supported.has(h)).sort();
-    expect(adopted).toEqual([]);
-  });
-
   it("keeps MS available in both directions", () => {
     expect("MS" in ao.packets.c2sSchemas).toBe(true);
     expect("MS" in ao.packets.s2cSchemas).toBe(true);
   });
 });
 
-describe("aolib-ts custom channel (carries VS_*)", () => {
+describe("aolib-ts custom channel (carries GP)", () => {
   it("exposes sendCustom/onCustom on both session roles", () => {
     const srv = ao.server({ send: () => {} });
     const cli = ao.client({ send: () => {} });
@@ -59,10 +47,10 @@ describe("aolib-ts custom channel (carries VS_*)", () => {
   });
 
   it("round-trips a registered custom packet through the fanta wire", () => {
-    ao.registerPacket("VS_SPEAK", {
+    ao.registerPacket("CUSTOM", {
       fanta: {
-        encode: (p) => [p.on ? "1" : "0"],
-        decode: (a) => ({ uid: Number(a[0]), on: a[1] === "1" }),
+        encode: (p) => [p.flag ? "1" : "0"],
+        decode: (a) => ({ n: Number(a[0]), flag: a[1] === "1" }),
       },
       json: {
         encode: (p) => JSON.stringify(p),
@@ -71,14 +59,14 @@ describe("aolib-ts custom channel (carries VS_*)", () => {
     });
     const buf: string[] = [];
     const srv = ao.server({ send: (w) => buf.push(w) });
-    srv.sendCustom({ $header: "VS_SPEAK", on: true });
-    expect(buf).toEqual(["VS_SPEAK#1#%"]);
+    srv.sendCustom({ $header: "CUSTOM", flag: true });
+    expect(buf).toEqual(["CUSTOM#1#%"]);
 
     let got: Record<string, unknown> | undefined;
     const cli = ao.client({ send: () => {} });
-    cli.onCustom("VS_SPEAK", (p) => { got = p as Record<string, unknown>; });
-    cli.receive("VS_SPEAK#3#1#%");
-    expect(got).toMatchObject({ uid: 3, on: true });
+    cli.onCustom("CUSTOM", (p) => { got = p as Record<string, unknown>; });
+    cli.receive("CUSTOM#3#1#%");
+    expect(got).toMatchObject({ n: 3, flag: true });
   });
 });
 

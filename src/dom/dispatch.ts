@@ -82,7 +82,6 @@ import { toggleFavourite } from "./toggleFavourite";
 import { toggleElement } from "./toggleElement";
 import { toggleMenu } from "./toggleMenu";
 import { toggleShout } from "./toggleShout";
-import { toggleVoice } from "./toggleVoice";
 import { updateBackgroundPreview } from "./updateBackgroundPreview";
 import { updateEvidenceIcon } from "./updateEvidenceIcon";
 import { updateIniswap } from "./updateIniswap";
@@ -145,7 +144,6 @@ const actions: Record<string, (e: Event) => void> = {
   toggleMuteBlips: () => toggleMuteBlips(),
   toggleMuteMusic: () => toggleMuteMusic(),
   toggleMuteSfx: () => toggleMuteSfx(),
-  toggleVoice: () => toggleVoice(),
   updateBackgroundPreview: () => updateBackgroundPreview(),
   updateEvidenceIcon: () => updateEvidenceIcon(),
   updateIniswap: () => updateIniswap(),

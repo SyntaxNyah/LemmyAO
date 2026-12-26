@@ -18,7 +18,6 @@ import { registerProtocol } from "./registerProtocol";
 import { appendICNotice } from "./client/appendICNotice";
 import { loadResources } from "./client/loadResources";
 import { AO_HOST } from "./client/aoHost";
-import { installVoiceUI } from "./voice/voiceUI";
 import {
   fetchBackgroundList,
   fetchEvidenceList,
@@ -114,7 +113,6 @@ fpPromise
     client.connect();
     client.hdid = hdid;
     loadResources();
-    installVoiceUI();
   });
 
 export function delay(ms: number) {
