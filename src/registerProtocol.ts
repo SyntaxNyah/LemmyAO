@@ -3,9 +3,8 @@
  *
  * One line per packet, mapping each header to its domain-action handler.
  * The handlers live in the modules that own the domain they touch
- * (voice handlers in `src/voice/voice.ts`, character handlers in
- * `src/client/fetchLists.ts`, etc.); this file is just the
- * wiring layer that hooks them up to the aolib session at startup.
+ * (character handlers in `src/client/fetchLists.ts`, etc.); this file is
+ * just the wiring layer that hooks them up to the aolib session at startup.
  *
  * The `on("SI", applyServerCounts)` form checks
  * the handler signature against the schema at compile time. Wrong-
@@ -53,16 +52,6 @@ import { applyModAuth } from "./dom/applyModAuth";
 import { applyServerCounts } from "./client/fetchLists";
 
 
-// Voice
-import {
-  applyVoiceCapabilities,
-  applyVoicePeerList,
-  applyVoicePeerSpeak,
-  handleVoiceAudio,
-  handleVoicePeerJoin,
-  handleVoicePeerLeave,
-} from "./voice/voice";
-import { registerVoiceCodecs } from "./voice/vsPackets";
 import { applyGroupPair, registerGroupPairCodec } from "./groupPair";
 import { applyPlayerInfo, registerPlayerInfoCodec, type PlayerInfo } from "./playerInfo";
 import { applyTopology, registerTopologyCodec, type Topology } from "./topology";
@@ -104,7 +93,6 @@ export function registerProtocol(
     (server.on[header] as (h: (packet: S2C[H]) => void) => void)(handler);
   };
 
-  registerVoiceCodecs();
   registerGroupPairCodec();
   registerPlayerInfoCodec();
   registerTopologyCodec();
@@ -147,14 +135,6 @@ export function registerProtocol(
   on("SM");
   on("SP");
   on("TI");
-  // VS_* are a LemmyAO transport extension, not part of the meta spec, so they
-  // ride aolib-ts's custom channel (codecs in ./voice/vsPackets).
-  server.onCustom("VS_AUDIO", handleVoiceAudio);
-  server.onCustom("VS_CAPS", applyVoiceCapabilities);
-  server.onCustom("VS_JOIN", handleVoicePeerJoin);
-  server.onCustom("VS_LEAVE", handleVoicePeerLeave);
-  server.onCustom("VS_PEERS", applyVoicePeerList);
-  server.onCustom("VS_SPEAK", applyVoicePeerSpeak);
   server.onCustom("GP", applyGroupPair);
   server.onCustom<PlayerInfo>("PI", applyPlayerInfo);
   server.onCustom<Topology>("TP", applyTopology);

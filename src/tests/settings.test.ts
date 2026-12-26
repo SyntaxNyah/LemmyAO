@@ -155,10 +155,24 @@ describe("settings", () => {
 
   test("reset with no arguments clears everything", () => {
     setSetting("font", "serif");
-    setSetting("voiceMuted", true);
+    setSetting("panTilt", true);
     resetSettings();
     expect(settings.font).toBe("sans-serif");
-    expect(settings.voiceMuted).toBe(false);
+    expect(settings.panTilt).toBe(false);
+  });
+
+  test("stored voice chat settings are ignored", () => {
+    localStorage.setItem("voiceEnabled", "true");
+    localStorage.setItem("voiceInputDevice", "mic-1");
+    localStorage.setItem("vcMuted", "1");
+    localStorage.setItem("voiceOpenMic", "1");
+    localStorage.setItem("voiceOutputVolume", "0.5");
+    reloadSettings();
+
+    const keys = Object.keys(settings);
+    for (const name of ["voiceEnabled", "voiceInputDevice", "voiceMuted", "voiceOpenMic", "voiceOutputVolume"]) {
+      expect(keys).not.toContain(name);
+    }
   });
 });
 

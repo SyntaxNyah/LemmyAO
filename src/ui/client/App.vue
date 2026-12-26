@@ -3,7 +3,6 @@ import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref, wat
 import { focusICInput } from "./focus";
 import { useInputHistory } from "./useInputHistory";
 import { mountViewport } from "../../viewport/mount";
-import VoiceSpeakers from "./VoiceSpeakers.vue";
 import PenaltyBars from "./PenaltyBars.vue";
 import ICLog from "./ICLog.vue";
 import ICControls from "./ICControls.vue";
@@ -387,7 +386,6 @@ onUnmounted(() => {
           <div class="viewport-frame" :class="{ 'offset-previewing': offsetPreview }">
             <div :ref="setViewportHost" class="legacy viewport"></div>
             <OffsetGhost v-if="offsetPreview" />
-            <VoiceSpeakers />
             <PenaltyBars />
           </div>
         </div>

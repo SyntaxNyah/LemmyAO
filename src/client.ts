@@ -18,7 +18,6 @@ import { state } from "./core/state";
 import { blockedOnPage } from "./core/directory";
 import { loadResources } from "./client/loadResources";
 import { AO_HOST } from "./client/aoHost";
-import { installVoiceUI } from "./voice/voiceUI";
 const { ip: serverIP, connect, mode, theme, serverName, char: autoChar, area: autoArea, disableJson } = queryParser();
 export { autoChar, autoArea };
 
@@ -86,7 +85,6 @@ fpPromise
     client = new Client(connectionString, hdid);
     client.connect();
     loadResources();
-    installVoiceUI();
   });
 
 export function delay(ms: number) {

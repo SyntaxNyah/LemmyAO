@@ -5,17 +5,6 @@ import { exportLog } from "../../dom/exportLog";
 import { modcall_test } from "../../dom/modCallTest";
 import downloadFile from "../../services/downloadFile";
 import { version } from "../../version";
-import {
-  voiceUi,
-  joinVoiceChat,
-  leaveVoiceChat,
-  toggleVoice,
-  toggleTalk,
-  setOpenMic,
-  setVoiceMuted,
-  chooseDevice,
-  setVoiceVolume,
-} from "../../voice/voiceUI";
 import { applyLayoutText, editingLayout, layoutChanged, resetLayout } from "./layout";
 import { layoutFileText } from "./layoutFile";
 import { sendOOC } from "../../core/commands";
@@ -47,7 +36,6 @@ const query = ref("");
 /** Each section's searchable words; a section shows when the query matches any. */
 const SECTIONS: Record<string, string> = {
   audio: "audio volume music sfx sound effects blips mute",
-  voice: "voice chat microphone mic push to talk ptt",
   appearance:
     "appearance theme modern classic accent colour color font dialogue chatbox courtroom 16:9 widescreen aspect inset offset pan tilt desks penalty bar hp health judge emote emotes sprite sprites page paging buttons grid limit text size scale ctrl wheel panel",
   chat: "chat callwords mention modcall sound text speed blip typing crawl letters message reveal split long queue parts limit delay",
@@ -102,7 +90,7 @@ const removeCallword = (word: string) =>
 
 const DEFAULT_ACCENT = "#6d8cff";
 
-// Voice, OOC name, favorites and saved lists survive a reset, as before.
+// OOC name, favorites and saved lists survive a reset, as before.
 const RESET_KEYS: SettingKey[] = [
   "font", "customFont", "musicVolume", "sfxVolume", "blipVolume", "blipPitch",
   "musicMuted", "sfxMuted", "blipMuted", "callwords", "textSpeed", "splitMessages", "messageSplitLimit", "messageSplitDelay", "showname",
@@ -210,14 +198,6 @@ async function importHubFile(event: Event) {
     hubNoticeError.value = true;
   }
 }
-
-const micOn = computed(() => voiceUi.joined && !voiceUi.listenOnly);
-const voiceStatus = computed(() => {
-  if (voiceUi.error) return voiceUi.error;
-  if (micOn.value) return voiceUi.pttOnly && !voiceUi.openMic ? "Microphone on: tap to talk or hold V." : "Microphone on: open mic.";
-  if (voiceUi.joined) return voiceUi.muted ? "Listening, with voice audio muted." : "Listening. Turn on your microphone to talk.";
-  return "Joining voice…";
-});
 
 const checkbox = (key: SettingKey) => ({
   checked: settings[key] as boolean,
@@ -537,67 +517,6 @@ function logInNow() {
       <p v-if="hubNotice" :class="hubNoticeError ? 'danger-text' : 'muted'" role="status" data-hub-status>
         {{ hubNotice }}
       </p>
-    </section>
-
-    <section v-show="visible('voice')" class="section">
-      <h3>Voice chat</h3>
-      <p v-if="!voiceUi.available" class="muted">This server doesn't have voice chat.</p>
-      <template v-else-if="!voiceUi.joined">
-        <p class="muted">This server has voice chat. You're not in it.</p>
-        <div><button class="btn btn-primary" :disabled="voiceUi.busy" @click="joinVoiceChat">Join voice chat</button></div>
-      </template>
-      <template v-else>
-        <p class="muted" role="status">{{ voiceStatus }}</p>
-        <div class="buttons">
-          <button class="btn" :class="{ 'btn-primary': !micOn }" :disabled="voiceUi.busy" @click="toggleVoice">
-            {{ micOn ? "Turn off microphone" : "Turn on microphone" }}
-          </button>
-          <button
-            v-if="micOn && voiceUi.pttOnly && !voiceUi.openMic"
-            class="btn"
-            :class="{ talking: voiceUi.talking }"
-            :aria-pressed="voiceUi.talking"
-            @click="toggleTalk"
-          >
-            {{ voiceUi.talking ? "Stop talking" : "Tap to talk" }}
-          </button>
-          <button class="btn" @click="leaveVoiceChat">Leave voice chat</button>
-        </div>
-        <div class="checks">
-          <label class="check">
-            <input type="checkbox" :checked="voiceUi.muted" @change="setVoiceMuted(($event.target as HTMLInputElement).checked)" />
-            Mute voice chat
-          </label>
-          <label class="check" title="Transmit whenever the microphone is on, without push to talk.">
-            <input type="checkbox" :checked="voiceUi.openMic" @change="setOpenMic(($event.target as HTMLInputElement).checked)" />
-            Always transmit
-          </label>
-        </div>
-        <div class="grid">
-          <label class="field">
-            <span class="field-label">Microphone</span>
-            <select class="input" :value="voiceUi.device" @change="chooseDevice(($event.target as HTMLSelectElement).value)">
-              <option value="">Default</option>
-              <option v-for="d in voiceUi.devices" :key="d.id" :value="d.id">{{ d.label }}</option>
-            </select>
-          </label>
-          <label class="field">
-            <span class="field-label">Voice volume <span class="value">{{ Math.round(voiceUi.volume * 100) }}%</span></span>
-            <input
-              class="range"
-              type="range"
-              min="0"
-              max="1"
-              step="0.01"
-              :value="voiceUi.volume"
-              @input="setVoiceVolume(Number(($event.target as HTMLInputElement).value))"
-            />
-          </label>
-        </div>
-        <p class="muted">
-          Speaking: {{ voiceUi.speakers.length ? voiceUi.speakers.map((sp) => sp.label).join(", ") : "nobody" }}
-        </p>
-      </template>
     </section>
 
     <section v-show="visible('chat')" class="section">
@@ -1134,11 +1053,5 @@ h3 {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.talking {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: #fff;
 }
 </style>

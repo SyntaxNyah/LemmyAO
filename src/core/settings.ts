@@ -103,13 +103,6 @@ const schema = {
   preanimGlowColor: field("preanimGlowColor", text, "#ffcf4d"),
   preanimGlowIntensity: field("preanimGlowIntensity", range(0, 100), 50),
 
-  /** Join voice chat (listening) on servers that offer it; off until the player opts in. */
-  voiceEnabled: field("voiceEnabled", flagText, false),
-  voiceInputDevice: field("voiceInputDevice", text, ""),
-  voiceMuted: field("vcMuted", flag01, false),
-  voiceOpenMic: field("voiceOpenMic", flag01, false),
-  voiceOutputVolume: field("voiceOutputVolume", range(0, 1), 1),
-
   /** "modern" or "classic"; anything else is Modern. */
   theme: field("uiTheme", text, "modern"),
   /** A CSS colour replacing the theme's accent; "" keeps the default. */

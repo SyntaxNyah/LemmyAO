@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { state, type Player } from "../../core/state";
 import { callMod, draft, pairWith, removePlayer, unpair } from "../../core/commands";
 import { characterFolder } from "../../core/character";
 import { pairMentions } from "../../core/log";
-import { getLocalPlayerID, getSpeakingUids, isLocalSpeaking, isVoiceAvailable, onSpeakingChange } from "../../voice/voice";
 import AssetImage from "./AssetImage.vue";
 
 const allAreas = ref(false);
@@ -24,20 +23,6 @@ const displayName = (p: Player) => {
 const oocName = (p: Player) => (p.name && p.name !== displayName(p) ? p.name : "");
 const areaName = (p: Player) =>
   state.masterAreas[p.area]?.name ?? state.areas[p.area]?.name ?? `Area ${p.area}`;
-
-// Voice chat reports speakers through a callback; mirror it reactively.
-const speaking = ref(new Set<number>());
-const readSpeaking = (): void => {
-  if (!isVoiceAvailable()) {
-    speaking.value = new Set();
-    return;
-  }
-  const ids = new Set(getSpeakingUids());
-  if (isLocalSpeaking()) ids.add(getLocalPlayerID());
-  speaking.value = ids;
-};
-const stopSpeaking = onSpeakingChange(readSpeaking);
-onUnmounted(stopSpeaking);
 
 // Briefly highlight players an OOC message mentions pairing with.
 const flashing = ref(new Set<number>());
@@ -108,7 +93,7 @@ function confirmModeration() {
         v-for="p in players"
         :key="p.id"
         class="player"
-        :class="{ you: p.id === state.server.playerId, speaking: speaking.has(p.id), flash: flashing.has(p.id) }"
+        :class="{ you: p.id === state.server.playerId, flash: flashing.has(p.id) }"
       >
         <div class="row">
           <span class="avatar">
@@ -123,7 +108,6 @@ function confirmModeration() {
             <span class="name">
               {{ displayName(p) }}<span v-if="oocName(p)" class="ooc"> [{{ oocName(p) }}]</span>
               <span v-if="p.id === state.server.playerId" class="tag">You</span>
-              <span v-if="speaking.has(p.id)" class="tag talking">Talking</span>
             </span>
             <span class="detail">
               <span class="id">UID: {{ p.id }}</span>
@@ -206,10 +190,6 @@ ul {
   border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
 }
 
-.player.speaking .avatar {
-  box-shadow: 0 0 0 2px var(--ok);
-}
-
 .player.flash {
   background: color-mix(in srgb, var(--warn) 18%, var(--surface));
 }
@@ -268,11 +248,6 @@ ul {
   font-size: 11px;
   font-weight: 600;
   vertical-align: 1px;
-}
-
-.tag.talking {
-  background: color-mix(in srgb, var(--ok) 20%, transparent);
-  color: var(--ok);
 }
 
 .detail {
