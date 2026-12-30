@@ -3,7 +3,7 @@ import { computed, inject, ref, watch } from "vue";
 import { PenaltyBar, RTAnimation, ShoutModifier, Side, TextColor } from "aolib-ts";
 import { ownFolderName, state } from "../../core/state";
 import { settings, setSetting } from "../../core/settings";
-import { draft, changeHealth, playTestimony, sendOOC, setMuted } from "../../core/commands";
+import { draft, changeHealth, playTestimony, sendOOC } from "../../core/commands";
 import { characterFolder, reloadOwnCharacter, selectEmote, setPosition } from "../../core/character";
 import { RAINBOW, TEXT_COLORS } from "../textColors";
 import EmoteTile from "./EmoteTile.vue";
@@ -13,7 +13,6 @@ import { focusICInput } from "./focus";
 import { charSelectOpen } from "./overlays";
 import OffsetPad from "./OffsetPad.vue";
 import { pulseOffsetPreview } from "./offsetPreview";
-import ComboBox, { type ComboItem } from "../components/ComboBox.vue";
 
 const character = computed(() => state.self.character);
 
@@ -156,19 +155,6 @@ function resetOffsets() {
 }
 
 const openCharacterSelect = () => (charSelectOpen.value = true);
-
-const muteQuery = ref("");
-const muteResults = computed(() => {
-  const q = muteQuery.value.trim().toLowerCase();
-  const out: ComboItem[] = [];
-  state.characters.forEach((c, id) => {
-    if (out.length < 50 && c?.name.toLowerCase().includes(q)) {
-      const muted = state.self.muted.includes(id);
-      out.push({ key: id, label: c.name, hint: muted ? "Unmute" : "Mute", selected: muted });
-    }
-  });
-  return out;
-});
 
 const pickedName = computed(() => ownFolderName());
 </script>
@@ -382,26 +368,6 @@ const pickedName = computed(() => ownFolderName());
     <section class="group">
       <h3>Character</h3>
       <button class="btn" @click="openCharacterSelect">Change character</button>
-    </section>
-
-    <section class="group">
-      <h3>Mute</h3>
-      <div class="mute">
-        <ComboBox
-          v-model="muteQuery"
-          :items="muteResults"
-          label="Characters to mute"
-          placeholder="Search characters to mute…"
-          empty-text="No characters match."
-          stay-open
-          @pick="(item) => setMuted(Number(item.key), !item.selected)"
-        />
-        <div v-if="state.self.muted.length" class="chips" aria-label="Muted characters">
-          <button v-for="id in state.self.muted" :key="id" class="chip-muted" :title="`Unmute ${state.characters[id]?.name}`" @click="setMuted(id, false)">
-            {{ state.characters[id]?.name ?? `#${id}` }} <span aria-hidden="true">×</span>
-          </button>
-        </div>
-      </div>
     </section>
   </div>
 </template>
@@ -660,31 +626,6 @@ const pickedName = computed(() => ownFolderName());
 .offset-value span {
   color: var(--text-muted);
   font-size: 12px;
-}
-
-.mute {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 360px;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.chip-muted {
-  min-height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
 }
 
 .group h3 {

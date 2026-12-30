@@ -7,11 +7,12 @@ import downloadFile from "../../services/downloadFile";
 import { version } from "../../version";
 import { applyLayoutText, editingLayout, layoutChanged, resetLayout } from "./layout";
 import { layoutFileText } from "./layoutFile";
-import { sendOOC } from "../../core/commands";
+import { sendOOC, setMuted } from "../../core/commands";
 import { hubFileName, hubFileText, hubImportCommand, requestHubExport } from "./hubFile";
 import { state } from "../../core/state";
 import queryParser from "../../utils/queryParser";
 import LinkifiedText from "../components/LinkifiedText.vue";
+import ComboBox, { type ComboItem } from "../components/ComboBox.vue";
 import { getWardrobe } from "../../core/wardrobe";
 import { resetUiScales } from "./uiScale";
 import {
@@ -38,7 +39,7 @@ const SECTIONS: Record<string, string> = {
   audio: "audio volume music sfx sound effects blips mute",
   appearance:
     "appearance theme modern classic accent colour color font dialogue chatbox courtroom 16:9 widescreen aspect inset offset pan tilt desks penalty bar hp health judge emote emotes sprite sprites page paging buttons grid limit text size scale ctrl wheel panel",
-  chat: "chat callwords mention modcall sound text speed blip typing crawl letters message reveal split long queue parts limit delay",
+  chat: "chat callwords mention modcall sound text speed blip typing crawl letters message reveal split long queue parts limit delay mute unmute ignore hide character characters",
   layout: "layout tabs tab order arrange move split edit mode resize size panels export import share json file favourite favorite favourites favorites character characters star",
   hub: "hub gm controller layout export import json share download upload file discord catbox link",
   log: "log chat log download export transcript txt html",
@@ -87,6 +88,19 @@ const removeCallword = (word: string) =>
     "callwords",
     settings.callwords.filter((w) => w !== word),
   );
+
+const muteQuery = ref("");
+const muteResults = computed(() => {
+  const q = muteQuery.value.trim().toLowerCase();
+  const out: ComboItem[] = [];
+  state.characters.forEach((c, id) => {
+    if (out.length < 50 && c?.name.toLowerCase().includes(q)) {
+      const muted = state.self.muted.includes(id);
+      out.push({ key: id, label: c.name, hint: muted ? "Unmute" : "Mute", selected: muted });
+    }
+  });
+  return out;
+});
 
 const DEFAULT_ACCENT = "#6d8cff";
 
@@ -605,6 +619,23 @@ function logInNow() {
         <button class="btn" type="submit" :disabled="!newCallword.trim()">Add callword</button>
       </form>
       <div><button class="btn" @click="modcall_test">Test mod call sound</button></div>
+      <span class="field-label">Muted characters: their IC messages are hidden from you</span>
+      <div class="mute">
+        <ComboBox
+          v-model="muteQuery"
+          :items="muteResults"
+          label="Characters to mute"
+          placeholder="Search characters to mute…"
+          empty-text="No characters match."
+          stay-open
+          @pick="(item) => setMuted(Number(item.key), !item.selected)"
+        />
+        <div v-if="state.self.muted.length" class="chips" aria-label="Muted characters">
+          <button v-for="id in state.self.muted" :key="id" class="chip-muted" :title="`Unmute ${state.characters[id]?.name}`" @click="setMuted(id, false)">
+            {{ state.characters[id]?.name ?? `#${id}` }} <span aria-hidden="true">×</span>
+          </button>
+        </div>
+      </div>
     </section>
 
     <section v-show="visible('server')" class="section">
@@ -989,6 +1020,31 @@ h3 {
   display: flex;
   gap: 6px;
   max-width: 420px;
+}
+
+.mute {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 420px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip-muted {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
 }
 
 .login-form {
