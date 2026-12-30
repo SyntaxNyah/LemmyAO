@@ -527,6 +527,50 @@ describe("commands", () => {
     expect(outbound.filter((p) => p.$header === "MS")).toHaveLength(0);
   });
 
+  test("evidence that leaves the list is disarmed and not sent", () => {
+    joinAs(0);
+    const server = () => conn.clientSession.send;
+    server().LE({
+      evidence: [
+        { name: "Badge", description: "Shiny", image: "badge.png" },
+        { name: "Knife", description: "Sharp", image: "knife.png" },
+      ],
+    });
+    draft.evidence = 1;
+    draft.message = "presenting";
+    // Someone deletes the first item: the armed index is now past the end.
+    server().LE({ evidence: [{ name: "Knife", description: "Sharp", image: "knife.png" }] });
+    expect(draft.evidence).toBe(-1);
+    expect(sendIC()).toBe(true);
+    expect(outbound.at(-1)).toMatchObject({ evidence_id: 0 });
+  });
+
+  test("an armed evidence item stays armed when the list grows", () => {
+    joinAs(0);
+    const server = () => conn.clientSession.send;
+    server().LE({ evidence: [{ name: "Badge", description: "Shiny", image: "badge.png" }] });
+    draft.evidence = 0;
+    server().LE({
+      evidence: [
+        { name: "Badge", description: "Shiny", image: "badge.png" },
+        { name: "Knife", description: "Sharp", image: "knife.png" },
+      ],
+    });
+    expect(draft.evidence).toBe(0);
+    draft.message = "presenting";
+    expect(sendIC()).toBe(true);
+    expect(outbound.at(-1)).toMatchObject({ evidence_id: 1 });
+  });
+
+  test("reconnecting clears an armed evidence item", () => {
+    joinAs(0);
+    conn.clientSession.send.LE({ evidence: [{ name: "Badge", description: "Shiny", image: "badge.png" }] });
+    draft.evidence = 0;
+    connect();
+    expect(state.evidence).toEqual([]);
+    expect(draft.evidence).toBe(-1);
+  });
+
   test("our own echoed message clears the per-message draft", () => {
     joinAs(1);
     Object.assign(draft, { message: "hi", flash: true, shout: ShoutModifier.objection, flip: true });

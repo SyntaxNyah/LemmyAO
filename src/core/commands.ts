@@ -1,4 +1,4 @@
-import { effect, reactive } from "@vue/reactivity";
+import { effect, reactive, watch } from "@vue/reactivity";
 import {
   EmoteModifier,
   Flip,
@@ -72,6 +72,18 @@ const emptyDraft = (): ICDraft => ({
 });
 
 export const draft: ICDraft = reactive(emptyDraft());
+
+// Disarm presented evidence once the list it was picked from no longer holds
+// that item: it was deleted, the area changed, or the session reconnected.
+// Left armed, the stale index would ride out on the next message as an
+// evidence id the server rejects, dropping the whole message. The reactivity
+// watch runs synchronously, so the disarm lands with the list update.
+watch(
+  () => state.evidence,
+  (list) => {
+    if (draft.evidence >= list.length) draft.evidence = -1;
+  },
+);
 
 /** Clears the per-message parts of the draft (text, shout, effects, presented evidence), keeping pose and pairing. */
 export function resetDraftAfterSend() {
