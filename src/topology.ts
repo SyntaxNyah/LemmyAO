@@ -3,8 +3,9 @@ import { emptyArea } from "./core/areaTree";
 import { state } from "./core/state";
 
 /**
- * Topology extension (TP) — Nyathena's third JSON-only custom packet, after
- * GP and PI. It is an authoritative area/hub snapshot:
+ * Topology extension (TP) — one of Nyathena's JSON-only custom packets (with
+ * PI; GP is a spec packet since aolib 2.7.0). It is an authoritative area/hub
+ * snapshot:
  *
  *   - areas: full global area list, including rooms hidden inside hubs
  *   - view:  the collapsed root FA view (hub expander entries included)

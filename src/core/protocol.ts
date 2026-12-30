@@ -100,6 +100,11 @@ const PLAYER_FIELDS: Record<PlayerDataType, (p: Player, value: string) => void> 
   },
   [PlayerDataType.showname]: (p, v) => (p.showName = v),
   [PlayerDataType.area_id]: (p, v) => (p.area = Number(v)),
+  // Moderation IPID; sent only to moderators, and an empty one never clears a
+  // known IPID.
+  [PlayerDataType.ipid]: (p, v) => {
+    if (v) p.ipid = v;
+  },
 };
 
 const CASE_ROLES = [

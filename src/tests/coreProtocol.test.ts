@@ -306,6 +306,14 @@ describe("court and logs", () => {
     expect(state.players[4]).toBeUndefined();
   });
 
+  test("PU ipid updates a player's IPID and an empty one never clears it", () => {
+    server().PR({ id: 5, type: PlayerListUpdate.add });
+    server().PU({ id: 5, type: PlayerDataType.ipid, data: "ipid-5" });
+    expect(state.players[5].ipid).toBe("ipid-5");
+    server().PU({ id: 5, type: PlayerDataType.ipid, data: "" });
+    expect(state.players[5].ipid).toBe("ipid-5");
+  });
+
   test("OOC chat, modcalls and case alerts are logged", () => {
     const calls: string[] = [];
     const off = on("modcall", (r) => calls.push(r));

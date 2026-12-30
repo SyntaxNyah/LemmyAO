@@ -11,17 +11,18 @@ included in the ordered list). There is no size limit!
 
 ## Wire channels
 
-- **`GP`** — JSON-only roster snapshot, sent to group members on change.
-  Registered via `registerPacket("GP", { fanta, json })` and handled with
-  `server.onCustom("GP", applyGroupPair)` in `src/groupPair.ts`.
+- **`GP`** — JSON-only roster snapshot, sent to group members on change. Part
+  of the aolib spec since 2.7.0 (`x-json-only`, server→client); handled with
+  `on("GP", applyGroupPair)` in `src/registerProtocol.ts`, typed by
+  `packets.GP` in `src/groupPair.ts`.
 - **`additional_chars`** — JSON field on every `MS`, broadcast to everyone,
   present only when a group member speaks. aolib-ts puts unknown keys in
   `packet.$extras`, so it is read as `packet.$extras.additional_chars`.
 
 ## Data flow
 
-1. `src/groupPair.ts` — `GPMember` / `GP` types + `applyGroupPair` (roster
-   state) + GP codec.
+1. `src/groupPair.ts` — `GPMember` / `GP` type aliases (from `aolib-ts`) +
+   `applyGroupPair` (roster state).
 2. `src/viewport/utils/handleICSpeaking.ts` — `buildChatMsg` reads
    `packet.$extras?.additional_chars` for `hasGroup` (to suppress the legacy
    pair); `renderICMessage` calls
@@ -37,7 +38,7 @@ included in the ordered list). There is no size limit!
 
 | file | role |
 |---|---|
-| `src/groupPair.ts` | `GPMember`/`GP` types, `applyGroupPair`, GP codec registration |
+| `src/groupPair.ts` | `GPMember`/`GP` type aliases, `applyGroupPair` |
 | `src/viewport/groupRender.ts` | `renderGroupPeers`, `membersFromAdditionalChars`, behind/front containers |
 | `src/viewport/utils/handleICSpeaking.ts` | `buildChatMsg` `hasGroup`, `renderGroupPeers` call site |
 | `src/viewport/utils/preloadMessageAssets.ts` | `buildEmoteUrls` (exported for group sprites) |
@@ -94,4 +95,5 @@ Pair order is wire-aware, mirroring AsyncAO:
 `src/dom/pairOrder.ts` owns the state (`getPairOrder`); `onICEnter.ts` sends
 `paired_order` on every IC message. The controls live in `public/client.html`,
 gated behind `cccc_ic_support`, with tooltips explaining the wire nuance. This
-requires `aolib-ts` **2.6.1** (published) for the `paired_order` field.
+requires `aolib-ts` **2.7.0** (the `paired_order` field shipped in 2.6.1; `GP`
+is part of the spec since 2.7.0).

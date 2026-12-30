@@ -14,8 +14,9 @@ LemmyAO registers the Nyathena `PI` custom packet at startup
 - `uid` is the same value as `Player.id` (the `PR`/`PU` player id).
 - The handler writes `ipid` onto an existing roster entry and ignores unknown
   or malformed ids.
-- Desktop AO2 mods still receive the legacy `PU` type-4 IPID slot; LemmyAO
-  never parses that slot.
+- FantaCode mods (desktop AO2, and any non-JSON connection) receive the same
+  value as the standard `PU` `ipid` data type (wire value 4); the core PU
+  handler stores it, and an empty value never clears a known IPID.
 
 UID and OOC names are shown to everyone. `IPID` is rendered only when
 `state.self.moderator` is true and the server has delivered one.
@@ -63,7 +64,7 @@ globally, so the tree never has to keep the temporary browse FA list open.
   font.
 - The favourite star sits inside the area/room card, keeping hubs and normal
   areas the same outer width so a normal area never looks nested under a hub.
-- Pair/Unpair and moderator Kick/Ban actions sit on the right of each user row.
+- Pair/Unpair and moderator Kick/Ban actions sit behind a burger menu on the right of each user row.
 - The player-count chip inside the area card is the collapse control; hiding
   players removes the rows entirely instead of leaving a button gap below.
 - Hub names and player rows wrap (`overflow-wrap: anywhere`); user IDs stack

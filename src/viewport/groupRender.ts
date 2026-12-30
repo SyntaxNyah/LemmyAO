@@ -1,3 +1,4 @@
+import { Flip } from "aolib-ts";
 import { type GPMember } from "../groupPair";
 import { client } from "../client";
 import { AO_HOST } from "../client/aoHost";
@@ -5,7 +6,7 @@ import { resolveAndPreloadImage } from "../utils/assetCache";
 import { buildEmoteUrls } from "../utils/emoteUrls";
 
 /**
- * Group sprite rendering for the `GP` extension (JSON-only). When a group
+ * Group sprite rendering for the `GP` roster (JSON-only spec packet). When a group
  * roster is active — which only happens over the JSON wire, on a server that
  * negotiated `grouppair` — the non-speaking members are drawn as extra sprite
  * layers. The speaker stays on the existing `client_<side>_char` / `client_char`
@@ -206,6 +207,12 @@ export function renderGroupPeers(
 }
 
 // Convert the JSON-only `additional_chars` MS field into the roster model.
+const FLIPS = new Set<string>(Object.values(Flip));
+const flipOf = (value: unknown): Flip => {
+  const flip = String(value ?? Flip.none);
+  return FLIPS.has(flip) ? (flip as Flip) : Flip.none;
+};
+
 export function membersFromAdditionalChars(raw: unknown): GPMember[] {
   if (!Array.isArray(raw)) return [];
   return (raw as Array<Record<string, unknown>>).map((c) => {
@@ -217,7 +224,7 @@ export function membersFromAdditionalChars(raw: unknown): GPMember[] {
       emote: String(c.emote ?? ""),
       side: String(c.side ?? ""),
       offset: { x: off.x ?? 0, y: off.y ?? 0 },
-      flip: String(c.flip ?? "none"),
+      flip: flipOf(c.flip),
       order: Number(c.order ?? 0),
     };
   });

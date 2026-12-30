@@ -2,13 +2,14 @@ import { registerPacket, type FantaForm, type JsonForm } from "aolib-ts";
 import { state } from "./core/state";
 
 /**
- * Player info extension (PI) — Nyathena's second JSON-only custom packet,
- * after GP. It carries one player's UID/IPID pair to moderators that hold
- * BAN_INFO. The header is deliberately not part of the aolib spec; the server
- * and this client register it through the custom-packet extension point.
+ * Player info extension (PI) — one of Nyathena's JSON-only custom packets
+ * (with TP; GP moved into the aolib spec in 2.7.0). It carries one player's
+ * UID/IPID pair to moderators that hold BAN_INFO. The header is deliberately
+ * not part of the aolib spec; the server and this client register it through
+ * the custom-packet extension point.
  *
- * JSON clients get PI instead of the legacy raw PU type-4 IPID slot, which
- * aolib only models up to type 3. FantaCode clients (desktop AO2) keep PU 4.
+ * JSON clients get PI; FantaCode clients (desktop AO2) keep the standard PU
+ * `ipid` data type (wire value 4), handled by the core PU handler.
  */
 export interface PlayerInfo {
   $header: "PI";

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { type GPMember } from "../groupPair";
 
 const clientMock = { emote_extensions: [".webp"] };
 
@@ -10,22 +11,13 @@ mock.module("../utils/assetCache", () => ({
   resolveAndPreloadImage: async (urls: string[]) => urls[0],
 }));
 
-const { clearGroup, renderGroupPeers } = await import(
+const { clearGroup, membersFromAdditionalChars, renderGroupPeers } = await import(
   "../viewport/groupRender"
 );
 
 const speakerID = 10;
 
-function member(charID: number, name: string): {
-  uid: number;
-  char_id: number;
-  name: string;
-  emote: string;
-  side: string;
-  offset: { x: number; y: number };
-  flip: string;
-  order: number;
-} {
+function member(charID: number, name: string): GPMember {
   return {
     uid: charID,
     char_id: charID,
@@ -179,5 +171,35 @@ describe("renderGroupPeers", () => {
 
     expect(byID("client_group_behind")).toBeNull();
     expect(byID("client_group_front")).toBeNull();
+  });
+});
+
+describe("membersFromAdditionalChars", () => {
+  it("maps the JSON-only additional_chars entries to roster members", () => {
+    const members = membersFromAdditionalChars([
+      { charid: 3, name: "Maya", emote: "point", side: "def", offset: { x: 10, y: -5 }, flip: "horizontal", order: 1 },
+    ]);
+    expect(members).toEqual([
+      { uid: 0, char_id: 3, name: "Maya", emote: "point", side: "def", offset: { x: 10, y: -5 }, flip: "horizontal", order: 1 },
+    ]);
+  });
+
+  it("treats an unknown flip as none and missing fields as empty defaults", () => {
+    const members = membersFromAdditionalChars([{ charid: "7", name: "Edgeworth", flip: "sideways" }]);
+    expect(members[0]).toEqual({
+      uid: 0,
+      char_id: 7,
+      name: "Edgeworth",
+      emote: "",
+      side: "",
+      offset: { x: 0, y: 0 },
+      flip: "none",
+      order: 0,
+    });
+  });
+
+  it("ignores a non-array payload", () => {
+    expect(membersFromAdditionalChars(undefined)).toEqual([]);
+    expect(membersFromAdditionalChars({})).toEqual([]);
   });
 });

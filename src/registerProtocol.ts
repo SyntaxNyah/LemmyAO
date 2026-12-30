@@ -52,7 +52,7 @@ import { applyModAuth } from "./dom/applyModAuth";
 import { applyServerCounts } from "./client/fetchLists";
 
 
-import { applyGroupPair, registerGroupPairCodec } from "./groupPair";
+import { applyGroupPair } from "./groupPair";
 import { applyPlayerInfo, registerPlayerInfoCodec, type PlayerInfo } from "./playerInfo";
 import { applyTopology, registerTopologyCodec, type Topology } from "./topology";
 
@@ -93,7 +93,6 @@ export function registerProtocol(
     (server.on[header] as (h: (packet: S2C[H]) => void) => void)(handler);
   };
 
-  registerGroupPairCodec();
   registerPlayerInfoCodec();
   registerTopologyCodec();
 
@@ -116,6 +115,7 @@ export function registerProtocol(
   on("FA");
   on("FL");
   on("FM");
+  on("GP", applyGroupPair);
   on("HP");
   on("ID");
   on("JD");
@@ -135,7 +135,6 @@ export function registerProtocol(
   on("SM");
   on("SP");
   on("TI");
-  server.onCustom("GP", applyGroupPair);
   server.onCustom<PlayerInfo>("PI", applyPlayerInfo);
   server.onCustom<Topology>("TP", applyTopology);
   on("ZZ");

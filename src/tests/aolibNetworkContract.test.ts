@@ -9,8 +9,8 @@ import * as wire from "aolib-ts/wire";
 
 // Every standard AO header LemmyAO drives through the typed send/on API. aolib-ts
 // must cover all of these. AE/AM/AN (pagination cursors) were dropped from both
-// the spec and LemmyAO; group pairing (GP) is a Nyathena extension that rides the
-// custom channel instead (see below), so neither group is listed here.
+// the spec and LemmyAO. GP (Nyathena group pairing) is a JSON-only spec packet
+// since aolib-ts 2.7.0 and is pinned separately below; PI and TP are still custom.
 const LEMMY_HEADERS = [
   "ARUP", "ASS", "AUTH", "BB", "BD", "BN", "CC", "CH",
   "CHECK", "CI", "CT", "DE", "DONE", "EE", "EI", "EM", "FA", "FL", "FM",
@@ -36,7 +36,19 @@ describe("aolib-ts packet coverage", () => {
   });
 });
 
-describe("aolib-ts custom channel (carries GP)", () => {
+describe("aolib-ts GP packet (Nyathena group pairing)", () => {
+  it("is a JSON-only server->client spec packet", () => {
+    expect("GP" in ao.packets.s2cSchemas).toBe(true);
+    expect("GP" in ao.packets.c2sSchemas).toBe(false);
+    expect(ao.packets.s2cSchemas.GP["x-json-only"]).toBe(true);
+  });
+
+  it("exposes ipid as a PU player data type", () => {
+    expect(ao.PlayerDataType.ipid).toBe("ipid");
+  });
+});
+
+describe("aolib-ts custom channel (carries PI and TP)", () => {
   it("exposes sendCustom/onCustom on both session roles", () => {
     const srv = ao.server({ send: () => {} });
     const cli = ao.client({ send: () => {} });
