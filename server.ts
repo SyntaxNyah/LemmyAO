@@ -17,6 +17,7 @@ import {
   client as aoClient,
   PlayerDataType,
   PlayerListUpdate,
+  registerPacket,
   type ClientSession,
 } from "aolib-ts";
 
@@ -95,10 +96,27 @@ function updatePlayer(session: ClientSession, type: PlayerDataType, data: string
 }
 
 function leave(session: ClientSession) {
+  mods.delete(session);
   const p = players.get(session);
   if (!p) return;
   players.delete(session);
   broadcast((s) => s.send.PR({ id: p.id, type: PlayerListUpdate.remove }));
+}
+
+// PI (player info: UID -> IPID) is Nyathena's JSON-only custom packet for
+// logged-in moderators. Registering it without forms makes aolib encode it as
+// plain JSON; the demo server sends a fake sha256-shaped IPID so the moderator
+// player list (and its layout on phones) can be exercised by the e2e.
+registerPacket("PI");
+const mods = new Set<ClientSession>();
+
+function demoIpid(uid: number): string {
+  return new Bun.CryptoHasher("sha256").update(`demo-ipid-${uid}`).digest("hex");
+}
+
+function sendPlayerInfo(to: ClientSession, p: DemoPlayer) {
+  if (!JSON_MODE) return;
+  to.sendCustom({ $header: "PI", uid: p.id, ipid: demoIpid(p.id) });
 }
 
 // Assets (characters/, background/, sounds/) are served from this server, so
@@ -123,6 +141,9 @@ function setupSession(ws: { send(data: string): void }, assetUrl: string): Clien
       message: ok ? "Logged in as moderator." : "Incorrect password.",
       is_from_server: true,
     });
+    if (!ok) return;
+    mods.add(session);
+    for (const p of players.values()) sendPlayerInfo(session, p);
   };
 
   session.on.HI(() => {
@@ -163,6 +184,7 @@ function setupSession(ws: { send(data: string): void }, assetUrl: string): Clien
     for (const other of players.values()) sendPlayer(session, other);
     players.set(session, me);
     broadcast((s) => sendPlayer(s, me));
+    for (const mod of mods) sendPlayerInfo(mod, me);
   });
 
   session.on.CC((packet) => {

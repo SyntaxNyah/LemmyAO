@@ -1,24 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { state, type Player } from "../../core/state";
-import { draft, pairWith, removePlayer, unpair } from "../../core/commands";
+import { removePlayer } from "../../core/commands";
+import PlayerMenu from "./PlayerMenu.vue";
+import { displayIpid, displayName } from "./playerDisplay";
 
 const props = defineProps<{ players: Player[] }>();
 
 const sorted = computed(() => [...props.players].sort((a, b) => a.id - b.id));
-const displayName = (p: Player) => {
-  const custom = state.spokenShownames[p.charId] ?? p.showName;
-  return custom || p.charName || p.name || `Player ${p.id}`;
-};
 const oocName = (p: Player) => (p.name && p.name !== displayName(p) ? p.name : "");
-const isPaired = (p: Player) => p.charId >= 0 && p.charId === draft.pair.charId;
-
-// Keep the full IPID in the tooltip, but shorten its visual length so a long
-// fingerprint cannot push the row out of the panel.
-const displayIpid = (p: Player) => {
-  if (!p.ipid) return "—";
-  return p.ipid.length > 12 ? `${p.ipid.slice(0, 10)}…` : p.ipid;
-};
 
 const moderating = ref<{ id: number; ban: boolean } | null>(null);
 const reason = ref("");
@@ -56,23 +46,15 @@ function confirmModeration() {
           class="ipid"
           :title="p.ipid ? `IPID: ${p.ipid}` : 'IPID available to moderators'"
         >
-          IPID {{ displayIpid(p) }}
+          IPID {{ displayIpid(p.ipid) }}
         </span>
       </span>
-      <span class="person-actions">
-        <button
-          v-if="p.id !== state.server.playerId && p.area === state.self.areaId"
-          type="button"
-          class="act"
-          @click="isPaired(p) ? unpair() : pairWith(p.id)"
-        >
-          {{ isPaired(p) ? "Unpair" : "Pair" }}
-        </button>
-        <template v-if="state.self.moderator && p.id !== state.server.playerId">
-          <button type="button" class="act" @click="openModeration(p.id, false)">Kick</button>
-          <button type="button" class="act danger" @click="openModeration(p.id, true)">Ban</button>
-        </template>
-      </span>
+      <PlayerMenu
+        v-if="p.id !== state.server.playerId"
+        :player="p"
+        @kick="openModeration(p.id, false)"
+        @ban="openModeration(p.id, true)"
+      />
 
       <form
         v-if="moderating?.id === p.id"
@@ -127,14 +109,6 @@ function confirmModeration() {
 
 .person.me {
   border-left-color: var(--accent);
-}
-
-.person-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 3px;
-  min-width: 0;
 }
 
 .act {

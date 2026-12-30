@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { state, type Player } from "../../core/state";
-import { callMod, draft, pairWith, removePlayer, unpair } from "../../core/commands";
+import { callMod, removePlayer } from "../../core/commands";
 import { characterFolder } from "../../core/character";
 import { pairMentions } from "../../core/log";
 import AssetImage from "./AssetImage.vue";
+import PlayerMenu from "./PlayerMenu.vue";
+import { displayIpid, displayName } from "./playerDisplay";
 
 const allAreas = ref(false);
 
@@ -15,10 +17,6 @@ const players = computed(() =>
 );
 const elsewhere = computed(() => Object.keys(state.players).length - players.value.length);
 
-const displayName = (p: Player) => {
-  const custom = state.spokenShownames[p.charId] ?? p.showName;
-  return custom || p.charName || p.name || `Player ${p.id}`;
-};
 // Shown in brackets after the name when it's different, e.g. a desktop client's separate OOC name.
 const oocName = (p: Player) => (p.name && p.name !== displayName(p) ? p.name : "");
 const areaName = (p: Player) =>
@@ -112,21 +110,20 @@ function confirmModeration() {
             <span class="detail">
               <span class="id">UID: {{ p.id }}</span>
               <template v-if="state.self.moderator">
-                · <span class="ipid" :title="p.ipid || 'IPID available to moderators'">IPID: {{ p.ipid || "—" }}</span>
+                · <span class="ipid" :title="p.ipid ? `IPID: ${p.ipid}` : 'IPID available to moderators'">IPID: {{ displayIpid(p.ipid) }}</span>
               </template>
               <template v-if="p.charName"> · {{ p.charName }}</template>
               · {{ areaName(p) }}
             </span>
           </span>
-          <span v-if="p.id !== state.server.playerId" class="actions">
-            <button v-if="p.charId >= 0 && p.charId === draft.pair.charId" class="btn" @click="unpair">Unpair</button>
-            <button v-else-if="p.area === state.self.areaId" class="btn" @click="pairWith(p.id)">Pair</button>
-            <template v-if="state.self.moderator">
-              <button class="btn" @click="openModeration(p.id, false)">Kick</button>
-              <button class="btn danger" @click="openModeration(p.id, true)">Ban</button>
-            </template>
-          </span>
         </div>
+
+        <PlayerMenu
+          v-if="p.id !== state.server.playerId"
+          :player="p"
+          @kick="openModeration(p.id, false)"
+          @ban="openModeration(p.id, true)"
+        />
 
         <form v-if="moderating?.id === p.id" class="moderate" @submit.prevent="confirmModeration">
           <input v-model="reason" class="input" :placeholder="moderating.ban ? 'Ban reason' : 'Kick reason'" required />
@@ -179,6 +176,11 @@ ul {
 }
 
 .player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 8px;
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -198,6 +200,7 @@ ul {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .avatar {
@@ -261,14 +264,9 @@ ul {
 }
 
 .ipid {
+  display: inline-block;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.actions {
-  flex: none;
-  display: flex;
-  gap: 4px;
 }
 
 .danger {
@@ -277,10 +275,10 @@ ul {
 }
 
 .moderate {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 8px;
 }
 
 .moderate > .input {
