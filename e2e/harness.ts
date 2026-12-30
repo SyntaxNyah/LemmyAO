@@ -300,6 +300,14 @@ export async function setEditMode(page: Page, on: boolean) {
   await settle(200);
 }
 
+/** Shows a tab in the layout: a group with one tab has no tab bar, and its panel is already shown. */
+export async function showTab(page: Page, tab: string) {
+  const button = await page.$(`[data-tab="${tab}"]`);
+  if (!button) return;
+  await button.evaluate((e) => e.scrollIntoView({ block: "nearest", inline: "center" }));
+  await button.click();
+}
+
 /** Drags a tab (edit mode) with the mouse and drops it at (x, y). */
 export async function dragTab(page: Page, tab: string, x: number, y: number) {
   await page.$eval(`[data-tab="${tab}"]`, (e) => e.scrollIntoView({ block: "nearest", inline: "center" }));

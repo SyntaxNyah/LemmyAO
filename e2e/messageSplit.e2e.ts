@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { joinAs, launch, openClient, settle, startServer, wires, type Server } from "./harness";
+import { joinAs, launch, openClient, settle, showTab, startServer, wires, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -31,7 +31,7 @@ async function typeLongMessage(page: Page, length = 260) {
 describe("long IC message queue", () => {
   test("the split controls are available in Settings", async () => {
     const page = await joined({});
-    await page.click('[data-tab="settings"]');
+    await showTab(page, "settings");
     await page.waitForSelector('input[aria-label="Characters per message part"]');
     expect(await page.$eval('input[aria-label="Characters per message part"]', (el) => (el as HTMLInputElement).value)).toBe("250");
     expect(await page.$eval('input[aria-label="Seconds between message parts"]', (el) => (el as HTMLInputElement).value)).toBe("6");

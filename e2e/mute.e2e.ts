@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { joinAs, launch, openClient, settle, spectate, startServer, type Server } from "./harness";
+import { joinAs, launch, openClient, settle, showTab, spectate, startServer, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -20,7 +20,7 @@ const icLogHas = (page: Page, text: string) =>
 
 /** Opens Settings and picks the given character in the mute combobox. */
 async function muteCharacter(page: Page, name: string) {
-  await page.click('[data-tab="settings"]');
+  await showTab(page, "settings");
   await page.waitForSelector('.panel[aria-label="Settings"] [role="combobox"][aria-label="Characters to mute"]', { visible: true });
   await page.click('[role="combobox"][aria-label="Characters to mute"]');
   await page.type('[role="combobox"][aria-label="Characters to mute"]', name);
@@ -47,7 +47,7 @@ describe("character mute", () => {
     });
     expect(icOptionsHasMute).toBe(false);
 
-    await page.click('[data-tab="settings"]');
+    await showTab(page, "settings");
     await page.waitForSelector('.panel[aria-label="Settings"] [role="combobox"][aria-label="Characters to mute"]', { visible: true });
   });
 

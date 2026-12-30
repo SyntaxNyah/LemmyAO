@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { joinAs, launch, openClient, settle, spectate, startServer, wires, type Server } from "./harness";
+import { joinAs, launch, openClient, settle, showTab, spectate, startServer, wires, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -21,7 +21,7 @@ const loginStorage = (s: Server) => ({
 
 /** Opens the Players tab and waits until the panel is the one on screen. */
 async function openPlayers(page: Page) {
-  await page.click('[data-tab="players"]');
+  await showTab(page, "players");
   await page.waitForFunction(() => {
     const panel = document.querySelector('.panel[aria-label="Players"]') as HTMLElement | null;
     return !!panel && panel.style.display !== "none";
@@ -131,7 +131,7 @@ describe("player actions menu", () => {
     const mod = await openClient(browser, server, { storage: loginStorage(server) });
     const speaker = await openClient(browser, server);
     await spectate(mod);
-    await mod.click('[data-tab="ooc"]');
+    await showTab(mod, "ooc");
     await mod.waitForFunction(() =>
       document.querySelector('[aria-label="Out-of-character chat"]')?.textContent?.includes("Logged in as moderator."),
     );
@@ -163,7 +163,7 @@ describe("player actions menu", () => {
       });
       const speaker = await openClient(browser, jsonServer);
       await spectate(mod);
-      await mod.click('[data-tab="ooc"]');
+      await showTab(mod, "ooc");
       await mod.waitForFunction(() =>
         document.querySelector('[aria-label="Out-of-character chat"]')?.textContent?.includes("Logged in as moderator."),
       );

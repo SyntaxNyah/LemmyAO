@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { joinAs, launch, openClient, spectate, startServer, wires, type Server } from "./harness";
+import { joinAs, launch, openClient, showTab, spectate, startServer, wires, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -16,8 +16,7 @@ afterAll(async () => {
 });
 
 const openBackgroundTab = async (page: Page) => {
-  await page.$eval('[data-tab="background"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
-  await page.click('[data-tab="background"]');
+  await showTab(page, "background");
 };
 
 const openPicker = async (page: Page) => {

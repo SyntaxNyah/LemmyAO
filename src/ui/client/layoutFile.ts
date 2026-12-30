@@ -1,6 +1,7 @@
 import { settings } from "../../core/settings";
 import { normalizeWardrobe, type WardrobeData } from "../../core/wardrobe";
 import { loadLayout, normalize, type PanelLayout } from "./panelLayout";
+import { deviceKind } from "./deviceKind";
 import { DEFAULT_TABS } from "./tabs";
 
 /** Marks a JSON file as a LemmyAO layout, not just any JSON. */
@@ -79,7 +80,7 @@ export function layoutFileFor(
 /** The layout currently in use. A fresh install exports the default layout. */
 export function layoutFileData(favouriteCharacters?: readonly string[], wardrobe?: WardrobeData): LayoutFile {
   return layoutFileFor(
-    loadLayout(settings.panelLayout, settings.tabOrder),
+    loadLayout(settings.panelLayout, settings.tabOrder, deviceKind()),
     settings.layoutViewportPortrait,
     favouriteCharacters,
     wardrobe,

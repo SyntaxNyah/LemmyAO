@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { launch, openClient, panelsOnSlots, rect, settle, spectate, startServer, type Server } from "./harness";
+import { launch, openClient, panelsOnSlots, rect, settle, showTab, spectate, startServer, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -42,7 +42,7 @@ describe("phone", () => {
 
   test("the on-screen keyboard doesn't flip the layout or move focus", async () => {
     const page = await onPhone();
-    await page.click('[data-tab="ooc"]');
+    await showTab(page, "ooc");
     await page.focus('[aria-label="OOC message"]');
     // Chrome on Android shrinks the page's height for the keyboard (interactive-widget=resizes-content).
     await page.setViewport(phone(390, 330));
@@ -63,9 +63,22 @@ describe("phone", () => {
     expect(await layoutOf(page)).toBe("portrait");
   });
 
+  test("in landscape a phone keeps the compact default: viewport above IC options, the rest beside it", async () => {
+    const page = await onPhone();
+    await page.setViewport(phone(844, 390));
+    await settle(300);
+    expect(await layoutOf(page)).toBe("landscape");
+    const viewport = await rect(page, '.panel[aria-label="Viewport"]');
+    const options = await rect(page, '.panel[aria-label="IC Options"]');
+    const chatlog = await rect(page, '.panel[aria-label="Chatlog"]');
+    expect(options.top).toBeGreaterThanOrEqual(viewport.bottom - 1);
+    expect(chatlog.left).toBeGreaterThanOrEqual(viewport.right - 1);
+    expect(await page.$$eval(".tabs-wrap", (w) => w.length)).toBe(1);
+  });
+
   test("the areas tree stays touch friendly and never scrolls sideways", async () => {
     const page = await onPhone();
-    await page.click('[data-tab="areas"]');
+    await showTab(page, "areas");
     await page.waitForSelector(".areas .area");
 
     const overflow = await page.$eval(
@@ -146,7 +159,7 @@ describe("phone", () => {
 
   test("the OOC name row opens above the composer and survives the keyboard", async () => {
     const page = await onPhone();
-    await page.click('[data-tab="ooc"]');
+    await showTab(page, "ooc");
     await page.click('[aria-label="Change OOC name"]');
     const row = await rect(page, ".name-row");
     const composer = await rect(page, ".composer");

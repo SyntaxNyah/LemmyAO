@@ -30,7 +30,10 @@ export interface PanelLayout {
 /** A group, as the child indices from the root. */
 export type GroupRef = number[];
 
-export const MAX_GROUPS = 6;
+export const MAX_GROUPS = 8;
+
+/** Which kind of device runs the client; desktops and touch devices start from different layouts. */
+export type DeviceKind = "desktop" | "touch";
 
 const ALL_TABS = DEFAULT_TABS.map((t) => t.id);
 const group = (tabs: TabId[], size = 1): PanelGroup => ({ kind: "group", tabs, active: tabs[0] ?? null, size });
@@ -40,8 +43,27 @@ const split = (dir: PanelSplit["dir"], children: PanelNode[], size = 1): PanelSp
 const around = (under: PanelGroup, side: PanelNode): PanelNode =>
   split("row", [split("column", [group(["viewport"], 2.4), { ...under, size: 1 }], 2.1), { ...side, size: 1 }]);
 
-/** The default arrangement, following a saved tab order: its first tab under the viewport. */
-export function defaultLayout(order: readonly TabId[] = ALL_TABS): PanelLayout {
+// Three columns: the chat log above the areas, the viewport above IC options, and
+// OOC above the remaining tabs. The shares are the ones this arrangement was exported with.
+const desktopArrangement = (): PanelLayout => ({
+  root: split("row", [
+    split("column", [group(["log"], 1.0399137001078749), group(["areas", "music"], 0.9600862998921251)], 1.1348871373683043),
+    split("column", [group(["viewport"], 2.4), group(["emotes"], 1)], 1.7288146737945382),
+    split(
+      "column",
+      [group(["ooc"], 1.0916936353829558), group(["background", "evidence", "iniswap", "players", "settings"], 0.9083063646170442)],
+      1.2696315221704904,
+    ),
+  ]),
+});
+
+/**
+ * The arrangement a fresh install starts with: three columns on a desktop
+ * browser, the compact one on a phone or tablet, where the old tab order still
+ * picks the first tab under the viewport.
+ */
+export function defaultLayout(device: DeviceKind = "touch", order: readonly TabId[] = ALL_TABS): PanelLayout {
+  if (device === "desktop") return desktopArrangement();
   const [first, ...rest] = order.filter((t) => t !== "viewport");
   return { root: around(group(first ? [first] : []), group(rest)) };
 }
@@ -123,8 +145,8 @@ function upgrade(saved: Saved): PanelLayout {
   return { root: around(under, split("row", columns)) };
 }
 
-/** Parses a saved layout, falling back to the default (from the old tab order) when it's missing or broken. */
-export function loadLayout(saved: string, tabOrder: readonly string[]): PanelLayout {
+/** Parses a saved layout, falling back to this device's default when it's missing or broken. */
+export function loadLayout(saved: string, tabOrder: readonly string[], device: DeviceKind = "touch"): PanelLayout {
   if (saved) {
     try {
       return normalize(upgrade(JSON.parse(saved)));
@@ -133,7 +155,7 @@ export function loadLayout(saved: string, tabOrder: readonly string[]): PanelLay
     }
   }
   const order = tabOrder.filter((t): t is TabId => (ALL_TABS as string[]).includes(t));
-  return normalize(defaultLayout(order.length ? [...order, ...ALL_TABS.filter((t) => !order.includes(t))] : ALL_TABS));
+  return normalize(defaultLayout(device, order.length ? [...order, ...ALL_TABS.filter((t) => !order.includes(t))] : ALL_TABS));
 }
 
 const clone = (layout: PanelLayout): PanelLayout => JSON.parse(JSON.stringify(layout));

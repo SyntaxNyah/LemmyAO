@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { joinAs, launch, openClient, startServer, type Server } from "./harness";
+import { joinAs, launch, openClient, showTab, startServer, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -48,7 +48,7 @@ describe("penalty bars", () => {
     await page.waitForSelector('[aria-label="Lower defense health"]');
     expect(await page.$(".penalty-bars")).toBeNull();
 
-    await page.evaluate(() => (document.querySelector('[data-tab="settings"]') as HTMLElement).click());
+    await showTab(page, "settings");
     await page.waitForSelector('[aria-label="Search settings"]');
     await penaltyToggle(page, true);
     await page.waitForSelector(".penalty-bars");

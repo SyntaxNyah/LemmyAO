@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { getFavouriteCharacters, reloadSettings, resetSettings, setFavouriteCharacters, setSetting, settings } from "../core/settings";
 import { state } from "../core/state";
 import { defaultLayout, flatTabs, loadLayout, moveTab, type PanelLayout } from "../ui/client/panelLayout";
+import { deviceKind } from "../ui/client/deviceKind";
+import { withPointer } from "./pointerFixture";
 import { DEFAULT_TABS } from "../ui/client/tabs";
 import { applyLayoutText } from "../ui/client/layout";
 import { layoutFileData, layoutFileFor, layoutFileText, parseLayoutFile } from "../ui/client/layoutFile";
@@ -37,8 +39,16 @@ describe("layout files", () => {
 
   test("a fresh install exports the default layout, not an empty value", () => {
     const file = layoutFileData();
-    expect(file.panelLayout).toEqual(loadLayout("", []));
+    expect(file.panelLayout).toEqual(loadLayout("", [], deviceKind()));
     expect(file.layoutViewportPortrait).toBe(0);
+  });
+
+  test("a fresh install exports the desktop arrangement on a desktop browser", () => {
+    withPointer("fine", () => expect(layoutFileData().panelLayout).toEqual(loadLayout("", [], "desktop")));
+  });
+
+  test("a fresh install exports the compact arrangement on a phone or tablet", () => {
+    withPointer("coarse", () => expect(layoutFileData().panelLayout).toEqual(loadLayout("", [], "touch")));
   });
 
   test("favourites are only exported when asked for", () => {
@@ -140,7 +150,7 @@ describe("layout files", () => {
   test("ignores unknown fields", () => {
     const file = parseLayoutFile(JSON.stringify({ ...layoutFileData(), somethingElse: true }));
     expect(file.format).toBe("lemmyao-layout");
-    expect(file.panelLayout).toEqual(loadLayout("", []));
+    expect(file.panelLayout).toEqual(loadLayout("", [], deviceKind()));
   });
 
   test("rejects files that aren't layouts, with a readable reason", () => {

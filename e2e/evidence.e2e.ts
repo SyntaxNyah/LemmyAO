@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { joinAs, launch, openClient, settle, startServer, wires, type Server } from "./harness";
+import { joinAs, launch, openClient, showTab, settle, startServer, wires, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -16,8 +16,7 @@ afterAll(async () => {
 });
 
 const openEvidenceTab = async (page: Page) => {
-  await page.$eval('[data-tab="evidence"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
-  await page.click('[data-tab="evidence"]');
+  await showTab(page, "evidence");
 };
 
 /** Opens the "Add evidence" editor and its server folder picker. */

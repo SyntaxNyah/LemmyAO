@@ -1,5 +1,6 @@
 import { settings, setSetting } from "../../core/settings";
 import { loadLayout, type PanelLayout } from "./panelLayout";
+import { deviceKind } from "./deviceKind";
 import { LAYOUT_FORMAT, LAYOUT_VERSION, layoutFileFor, parseLayoutFile, type LayoutFile } from "./layoutFile";
 
 /**
@@ -140,7 +141,7 @@ export function syncSharedLayout() {
   }
 
   if (localCustom) {
-    mirrorLayout(loadLayout(settings.panelLayout, settings.tabOrder), settings.layoutViewportPortrait);
+    mirrorLayout(loadLayout(settings.panelLayout, settings.tabOrder, deviceKind()), settings.layoutViewportPortrait);
     return;
   }
 

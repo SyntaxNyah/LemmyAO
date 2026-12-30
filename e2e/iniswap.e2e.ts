@@ -10,6 +10,7 @@ import {
   rect,
   setEditMode,
   settle,
+  showTab,
   spectate,
   startServer,
   wires,
@@ -29,10 +30,9 @@ afterAll(async () => {
   server?.stop();
 });
 
-/** Opens the Iniswap tab, scrolling it into view in the strip first. */
+/** Opens the Iniswap tab and waits for its panel. */
 async function openIniswap(page: Page) {
-  await page.$eval('[data-tab="iniswap"]', (tab) => tab.scrollIntoView({ block: "nearest", inline: "center" }));
-  await page.click('[data-tab="iniswap"]');
+  await showTab(page, "iniswap");
   await page.waitForFunction(() => {
     const panel = document.querySelector('.panel[aria-label="Iniswap"]') as HTMLElement | null;
     return !!panel && panel.style.display !== "none";
@@ -148,10 +148,15 @@ describe("iniswap", () => {
     const page = await openClient(browser, server);
     await spectate(page);
     await setEditMode(page, true);
-    const viewport = await rect(page, '.slot[data-drop-slot="g.0.0"]');
+    const viewport = await rect(page, '.slot[data-drop-slot="g.1.0"]');
     await dragTab(page, "iniswap", viewport.left + viewport.width / 2, viewport.top + 24);
-    const side = ["log", "ooc", "areas", "music", "players", "background", "evidence", "settings"];
-    expect(await layoutTree(page)).toEqual({ row: [{ column: [["iniswap"], ["viewport"], ["emotes"]] }, side] });
+    expect(await layoutTree(page)).toEqual({
+      row: [
+        { column: [["log"], ["areas", "music"]] },
+        { column: [["iniswap"], ["viewport"], ["emotes"]] },
+        { column: [["ooc"], ["background", "evidence", "players", "settings"]] },
+      ],
+    });
     expect(await panelsOnSlots(page)).toBe(true);
   });
 });

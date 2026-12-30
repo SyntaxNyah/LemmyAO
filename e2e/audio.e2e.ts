@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser } from "puppeteer";
-import { launch, openClient, spectate, settle, startServer, type Server } from "./harness";
+import { launch, openClient, spectate, settle, showTab, startServer, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -19,7 +19,7 @@ describe("audio settings", () => {
   test("the music slider alone updates the music channels", async () => {
     const page = await openClient(browser, server);
     await spectate(page);
-    await page.click('[data-tab="settings"]');
+    await showTab(page, "settings");
     await settle(150);
 
     const volumes = await page.evaluate(() => {

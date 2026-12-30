@@ -14,6 +14,7 @@ import {
   rect,
   setEditMode,
   settle,
+  showTab,
   spectate,
   starCharacter,
   startServer,
@@ -33,9 +34,8 @@ afterAll(async () => {
   server?.stop();
 });
 
+/** The one group the layout-file fixture keeps beside the viewport and IC options. */
 const SIDE = ["log", "ooc", "areas", "music", "players", "background", "evidence", "iniswap", "settings"];
-const without = (...tabs: string[]) => SIDE.filter((t) => !tabs.includes(t));
-const LEFT = { column: [["viewport"], ["emotes"]] };
 const slot = (key: string) => `.slot[data-drop-slot="${key}"]`;
 
 /** A valid layout file; `extra` adds fields such as favouriteCharacters. */
@@ -85,15 +85,30 @@ async function editing(): Promise<Page> {
 }
 
 describe("landscape layout", () => {
-  test("by default the viewport is above IC options, the other tabs share one panel, and lone tabs have no tab bar", async () => {
+  test("by default a desktop browser gets three columns: log over areas, the viewport over IC options, OOC over the rest", async () => {
     const page = await openClient(browser, server);
     await spectate(page);
     const viewport = await rect(page, '.panel[aria-label="Viewport"]');
     const options = await rect(page, '.panel[aria-label="IC Options"]');
     const chatlog = await rect(page, '.panel[aria-label="Chatlog"]');
+    const areas = await rect(page, '.panel[aria-label="Areas"]');
+    const ooc = await rect(page, '.panel[aria-label="OOC"]');
+    const background = await rect(page, '.panel[aria-label="Background"]');
+    // The middle column: the message bar sits right under the stage.
     expect(options.top).toBeGreaterThanOrEqual(viewport.bottom - 1);
-    expect(chatlog.left).toBeGreaterThanOrEqual(viewport.right - 1);
-    expect(await page.$$eval(".tabs-wrap", (w) => w.length)).toBe(1);
+    expect(Math.abs(options.left - viewport.left)).toBeLessThan(1);
+    // The left column: the chat log above the areas, both left of the stage.
+    expect(areas.top).toBeGreaterThanOrEqual(chatlog.bottom - 1);
+    expect(Math.abs(areas.left - chatlog.left)).toBeLessThan(1);
+    expect(chatlog.right).toBeLessThanOrEqual(viewport.left + 1);
+    // The right column: OOC above the remaining tabs, right of the stage.
+    expect(background.top).toBeGreaterThanOrEqual(ooc.bottom - 1);
+    expect(Math.abs(background.left - ooc.left)).toBeLessThan(1);
+    expect(ooc.left).toBeGreaterThanOrEqual(viewport.right - 1);
+    // Lone tabs show no tab bar; the two groups with more than one tab do.
+    expect(await page.$$eval(".tabs-wrap", (w) => w.length)).toBe(2);
+    for (const lone of ["log", "emotes", "ooc"]) expect(await page.$(`[data-tab="${lone}"]`)).toBeNull();
+    for (const grouped of ["areas", "music", "settings"]) expect(await page.$(`[data-tab="${grouped}"]`)).not.toBeNull();
     expect(await page.$('.panel[aria-label="Viewport"] #client_inputbox')).not.toBeNull();
     expect(await panelsOnSlots(page)).toBe(true);
   });
@@ -101,39 +116,62 @@ describe("landscape layout", () => {
   test("turning on edit mode moves nothing; lone tabs get a floating handle", async () => {
     const page = await openClient(browser, server);
     await spectate(page);
-    await page.click('[data-tab="settings"]');
+    await showTab(page, "settings");
     await settle(150);
     const slots = () => page.$$eval(".slot", (s) => s.map((e) => JSON.stringify(e.getBoundingClientRect())));
     const before = await slots();
     await setEditMode(page, true);
     expect(await slots()).toEqual(before);
-    expect(await page.$$eval(".tabs-wrap.floating", (w) => w.length)).toBe(2);
+    expect(await page.$$eval(".tabs-wrap.floating", (w) => w.length)).toBe(4);
   });
 
   test("a tab dropped beside a stacked panel splits only that panel", async () => {
     const page = await editing();
-    const side = await rect(page, slot("g.1"));
-    await dragTab(page, "background", side.left + side.width / 2, side.bottom - 20);
-    expect(await layoutTree(page)).toEqual({ row: [LEFT, { column: [without("background"), ["background"]] }] });
-    const top = await rect(page, slot("g.1.0"));
+    const arranged = await rect(page, slot("g.0.1"));
+    await dragTab(page, "background", arranged.left + arranged.width / 2, arranged.bottom - 20);
+    expect(await layoutTree(page)).toEqual({
+      row: [
+        { column: [["log"], ["areas", "music"], ["background"]] },
+        { column: [["viewport"], ["emotes"]] },
+        { column: [["ooc"], ["evidence", "iniswap", "players", "settings"]] },
+      ],
+    });
+    const top = await rect(page, slot("g.0.1"));
     await dragTab(page, "music", top.right - 20, top.top + top.height / 2);
     expect(await layoutTree(page)).toEqual({
-      row: [LEFT, { column: [{ row: [without("background", "music"), ["music"]] }, ["background"]] }],
+      row: [
+        { column: [["log"], { row: [["areas"], ["music"]] }, ["background"]] },
+        { column: [["viewport"], ["emotes"]] },
+        { column: [["ooc"], ["evidence", "iniswap", "players", "settings"]] },
+      ],
     });
     expect(await panelsOnSlots(page)).toBe(true);
   });
 
   test("a tab dropped on a panel's top edge goes above it", async () => {
     const page = await editing();
-    const viewport = await rect(page, slot("g.0.0"));
+    const viewport = await rect(page, slot("g.1.0"));
     await dragTab(page, "ooc", viewport.left + viewport.width / 2, viewport.top + 24);
-    expect(await layoutTree(page)).toEqual({ row: [{ column: [["ooc"], ["viewport"], ["emotes"]] }, without("ooc")] });
+    expect(await layoutTree(page)).toEqual({
+      row: [
+        { column: [["log"], ["areas", "music"]] },
+        { column: [["ooc"], ["viewport"], ["emotes"]] },
+        ["background", "evidence", "iniswap", "players", "settings"],
+      ],
+    });
   });
 
   test("a tab dropped on the screen's left edge gets a full-height panel there", async () => {
     const page = await editing();
     await dragTab(page, "areas", 4, 400);
-    expect(await layoutTree(page)).toEqual({ row: [["areas"], LEFT, without("areas")] });
+    expect(await layoutTree(page)).toEqual({
+      row: [
+        ["areas"],
+        { column: [["log"], ["music"]] },
+        { column: [["viewport"], ["emotes"]] },
+        { column: [["ooc"], ["background", "evidence", "iniswap", "players", "settings"]] },
+      ],
+    });
     const areas = await rect(page, '.panel[aria-label="Areas"]');
     const viewport = await rect(page, '.panel[aria-label="Viewport"]');
     expect(areas.left).toBeLessThan(1);
@@ -143,10 +181,16 @@ describe("landscape layout", () => {
   test("the viewport moves like any tab, keeping the message being typed", async () => {
     const page = await editing();
     await page.type("#client_inputbox", "half a sentence");
-    await page.$eval('[data-drop-strip="g.1"]', (e) => (e.scrollLeft = 0));
-    const strip = await rect(page, '[data-drop-strip="g.1"]');
+    await page.$eval('[data-drop-strip="g.2.1"]', (e) => (e.scrollLeft = 0));
+    const strip = await rect(page, '[data-drop-strip="g.2.1"]');
     await dragTab(page, "viewport", strip.left + 6, strip.top + strip.height / 2);
-    expect(await layoutTree(page)).toEqual({ row: [["emotes"], ["viewport", ...SIDE]] });
+    expect(await layoutTree(page)).toEqual({
+      row: [
+        { column: [["log"], ["areas", "music"]] },
+        ["emotes"],
+        { column: [["ooc"], ["viewport", "background", "evidence", "iniswap", "players", "settings"]] },
+      ],
+    });
     expect(await page.$eval("#client_inputbox", (e) => (e as HTMLInputElement).value)).toBe("half a sentence");
     expect(await panelsOnSlots(page)).toBe(true);
   });
@@ -171,18 +215,18 @@ describe("landscape layout", () => {
 
   test("the layout survives a reload, and Reset layout restores the default", async () => {
     const page = await editing();
-    const side = await rect(page, slot("g.1"));
+    const side = await rect(page, slot("g.2.1"));
     await dragTab(page, "evidence", side.left + side.width / 2, side.bottom - 20);
     const saved = await layoutTree(page);
     await page.goto(clientUrl(server), { waitUntil: "load" });
     await spectate(page);
     expect(await layoutTree(page)).toEqual(saved);
-    expect(await page.$('.slot[data-drop-slot="g.1.1"]')).not.toBeNull();
-    await page.click('[data-tab="settings"]');
+    expect(await page.$('.slot[data-drop-slot="g.2.2"]')).not.toBeNull();
+    await showTab(page, "settings");
     await page.evaluate(() => ([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Reset layout") as HTMLElement).click());
     await settle(200);
     expect(await layoutTree(page)).toBeNull();
-    expect(await page.$$eval(".tabs-wrap", (w) => w.length)).toBe(1);
+    expect(await page.$$eval(".tabs-wrap", (w) => w.length)).toBe(2);
   });
 
   test("the viewport fits its panel at 4:3, or 16:9 when that's set", async () => {
@@ -193,7 +237,7 @@ describe("landscape layout", () => {
       return f.width / f.height;
     };
     expect(await ratio()).toBeCloseTo(4 / 3, 1);
-    await page.click('[data-tab="settings"]');
+    await showTab(page, "settings");
     await page.evaluate(() =>
       ([...document.querySelectorAll("label.check")].find((l) => l.textContent?.trim() === "16:9 viewport")!.querySelector("input") as HTMLInputElement).click(),
     );
@@ -233,7 +277,7 @@ describe("landscape layout", () => {
     await settle(100);
     await page.click('.sheet [aria-label="Spectate"]');
     await page.waitForFunction(() => !document.querySelector(".sheet"));
-    await page.click('[data-tab="settings"]');
+    await showTab(page, "settings");
 
     const included = () =>
       page.evaluate(() => {
@@ -262,7 +306,7 @@ describe("landscape layout", () => {
   test("importing a layout applies its favourites and pins them in file order", async () => {
     const page = await openClient(browser, server);
     await spectate(page);
-    await page.click('[data-tab="settings"]');
+    await showTab(page, "settings");
     const path = join(tmpdir(), `lemmyao-layout-favourites-${Date.now()}.json`);
     try {
       await Bun.write(path, JSON.stringify(layoutFile({ favouriteCharacters: ["test3d", "Edgeworth"] })));
@@ -279,7 +323,7 @@ describe("landscape layout", () => {
       });
       expect(stored).toEqual(["test3d", "edgeworth"]);
 
-      await page.click('[data-tab="emotes"]');
+      await showTab(page, "emotes");
       await openCharacterPicker(page);
       const pinned = await page.$$eval(".sheet .tile .name", (names) =>
         names.slice(0, 2).map((name) => name.textContent?.trim()),

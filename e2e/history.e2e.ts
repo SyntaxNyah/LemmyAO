@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { joinAs, launch, openClient, startServer, type Server } from "./harness";
+import { joinAs, launch, openClient, showTab, startServer, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -105,7 +105,7 @@ describe("input history", () => {
     await joinAs(page, "Phoenix");
     await sendIC(page, "IC only");
 
-    await page.click('[data-tab="ooc"]');
+    await showTab(page, "ooc");
     await page.waitForSelector(OOC);
     await sendOOC(page, "first OOC line");
     await sendOOC(page, "second OOC line");

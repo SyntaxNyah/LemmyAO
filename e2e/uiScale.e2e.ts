@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { clientUrl, joinAs, launch, openClient, rect, say, settle, spectate, startServer, type Server } from "./harness";
+import { clientUrl, joinAs, launch, openClient, rect, say, settle, showTab, spectate, startServer, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -47,7 +47,7 @@ async function ctrlWheel(page: Page, selector: string, deltaY: number) {
 describe("per-panel Ctrl+wheel text sizing", () => {
   test("only the panel under the pointer grows, and the size survives a reload", async () => {
     const page = await client();
-    await page.click('[data-tab="settings"]');
+    await showTab(page, "settings");
     await settle(200);
 
     const settings = '.panel[aria-label="Settings"]';
@@ -85,7 +85,7 @@ describe("per-panel Ctrl+wheel text sizing", () => {
     await spectate(page);
     expect(await scaleOf(page, settings)).toBe("1.1");
 
-    await page.click('[data-tab="settings"]');
+    await showTab(page, "settings");
     await settle(150);
     await ctrlWheel(page, heading, 120);
     await settle(80);
@@ -95,14 +95,14 @@ describe("per-panel Ctrl+wheel text sizing", () => {
 
   test("OOC and Chatlog resize independently", async () => {
     const page = await client();
-    await page.click('[data-tab="ooc"]');
+    await showTab(page, "ooc");
     await settle(150);
     await ctrlWheel(page, '.panel[aria-label="OOC"] .log', -120);
     await settle(80);
     expect(await scaleOf(page, '.panel[aria-label="OOC"]')).toBe("1.1");
     expect(await scaleOf(page, '.panel[aria-label="Chatlog"]')).toBe("1");
 
-    await page.click('[data-tab="log"]');
+    await showTab(page, "log");
     await settle(150);
     await ctrlWheel(page, '.panel[aria-label="Chatlog"] .log', -120);
     await settle(80);
@@ -117,7 +117,7 @@ describe("per-panel Ctrl+wheel text sizing", () => {
     const before = await rect(page, input);
     const stageBefore = await rect(page, ".viewport-frame");
     const optionsBefore = await rect(page, '.panel[aria-label="IC Options"]');
-    const slotBefore = await rect(page, '.slot[data-drop-slot="g.0.1"]');
+    const slotBefore = await rect(page, '.slot[data-drop-slot="g.1.1"]');
     await page.type(input, "The quick brown fox jumps over the lazy dog. ".repeat(8));
     await page.waitForFunction(
       (selector) => (document.querySelector(selector) as HTMLTextAreaElement).clientHeight > 44,
@@ -127,7 +127,7 @@ describe("per-panel Ctrl+wheel text sizing", () => {
     const after = await rect(page, input);
     const stageAfter = await rect(page, ".viewport-frame");
     const optionsAfter = await rect(page, '.panel[aria-label="IC Options"]');
-    const slotAfter = await rect(page, '.slot[data-drop-slot="g.0.1"]');
+    const slotAfter = await rect(page, '.slot[data-drop-slot="g.1.1"]');
     expect(after.height).toBeGreaterThan(before.height);
     expect(after.top).toBeCloseTo(before.top, 0);
     expect(after.bottom).toBeGreaterThan(before.bottom + 10);

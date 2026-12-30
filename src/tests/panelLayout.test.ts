@@ -6,6 +6,7 @@ import {
   loadLayout,
   MAX_GROUPS,
   moveTab,
+  nodeAt,
   normalize,
   showTab,
   splitWith,
@@ -23,7 +24,7 @@ const side = (...without: string[]) => ALL.filter((t) => !["viewport", "emotes",
 const SIDE = [1];
 
 describe("panel layout", () => {
-  test("by default the viewport is above IC options, beside one group of the rest", () => {
+  test("the compact default has the viewport above IC options, beside one group of the rest", () => {
     const l = defaultLayout();
     expect(shape(l)).toEqual({ row: [{ column: [["viewport"], ["emotes"]] }, side()] });
     expect(allGroups(l)[2].group.active).toBe("log");
@@ -124,7 +125,7 @@ describe("panel layout", () => {
     expect(shape(l)).toEqual({ row: [["log"], ["ooc"], [...side("log", "ooc"), "viewport", "emotes"]] });
   });
 
-  test("there are at most six groups, and a lone tab can't split its own group", () => {
+  test("there are at most eight groups, and a lone tab can't split its own group", () => {
     let l = splitWith(splitWith(defaultLayout(), "ooc", SIDE, "bottom"), "areas", [1, 0], "bottom");
     for (const tab of ["music", "players", "evidence"] as const) l = splitWith(l, tab, [1, 0], "bottom");
     expect(allGroups(l)).toHaveLength(MAX_GROUPS);
@@ -133,6 +134,63 @@ describe("panel layout", () => {
 
   test("showTab picks a group's tab", () => {
     expect(allGroups(showTab(defaultLayout(), "music"))[2].group.active).toBe("music");
+  });
+
+  test("a desktop browser starts with three columns: log above areas, the viewport above IC options, OOC above the rest", () => {
+    const l = loadLayout("", [], "desktop");
+    expect(shape(l)).toEqual({
+      row: [
+        { column: [["log"], ["areas", "music"]] },
+        { column: [["viewport"], ["emotes"]] },
+        { column: [["ooc"], ["background", "evidence", "iniswap", "players", "settings"]] },
+      ],
+    });
+    expect(allGroups(l).map(({ group }) => group.active)).toEqual(["log", "areas", "viewport", "emotes", "ooc", "background"]);
+  });
+
+  test("the desktop default keeps the shares it was exported with", () => {
+    const l = loadLayout("", [], "desktop");
+    const shares = (path: number[]) => {
+      const node = nodeAt(l, path);
+      return node?.kind === "split" ? node.children.map((child) => child.size) : [];
+    };
+    expect(shares([])).toEqual([1.1348871373683043, 1.7288146737945382, 1.2696315221704904]);
+    expect(shares([0])).toEqual([1.0399137001078749, 0.9600862998921251]);
+    expect(shares([1])).toEqual([2.4, 1]);
+    expect(shares([2])).toEqual([1.0916936353829558, 0.9083063646170442]);
+  });
+
+  test("the desktop default is already normalized, with every tab once and room to grow", () => {
+    const l = loadLayout("", [], "desktop");
+    expect(normalize(l)).toEqual(l);
+    expect(flatTabs(l).sort()).toEqual([...ALL].sort());
+    expect(allGroups(l)).toHaveLength(6);
+    expect(MAX_GROUPS).toBeGreaterThan(6);
+  });
+
+  test("a panel can still be split from the desktop default", () => {
+    const l = splitWith(loadLayout("", [], "desktop"), "music", [0, 1], "bottom");
+    expect(allGroups(l)).toHaveLength(7);
+    expect(shape(l)).toEqual({
+      row: [
+        { column: [["log"], ["areas"], ["music"]] },
+        { column: [["viewport"], ["emotes"]] },
+        { column: [["ooc"], ["background", "evidence", "iniswap", "players", "settings"]] },
+      ],
+    });
+  });
+
+  test("phones and tablets keep the compact default, still seeded by the old tab order", () => {
+    expect(shape(loadLayout("", [], "touch"))).toEqual(shape(defaultLayout()));
+    expect(shape(loadLayout("", ["log", "emotes"], "touch"))).toEqual({
+      row: [{ column: [["viewport"], ["log"]] }, ["emotes", ...side("log")]],
+    });
+  });
+
+  test("a layout the player saved wins over the default, on any device", () => {
+    const mine = moveTab(defaultLayout(), "music", [1], 0);
+    expect(loadLayout(JSON.stringify(mine), [], "desktop")).toEqual(mine);
+    expect(loadLayout(JSON.stringify(mine), [], "touch")).toEqual(mine);
   });
 
   test("normalize keeps a valid active tab", () => {

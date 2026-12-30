@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { launch, openClient, settle, spectate, startServer, wires, type Server } from "./harness";
+import { launch, openClient, settle, showTab, spectate, startServer, wires, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -23,7 +23,7 @@ const storageFor = (host: string, login: { username: string; password: string; s
 });
 
 const openSettings = async (page: Page) => {
-  await page.click('[data-tab="settings"]');
+  await showTab(page, "settings");
   await page.waitForSelector("[data-login-status]");
 };
 
@@ -42,7 +42,7 @@ describe("saved logins", () => {
       });
       await spectate(page);
 
-      await page.click('[data-tab="ooc"]');
+      await showTab(page, "ooc");
       await page.waitForFunction(() =>
         document.querySelector('[aria-label="Out-of-character chat"]')?.textContent?.includes("Logged in as moderator."),
       );

@@ -3,6 +3,7 @@ import { getFavouriteCharacters, settings, setFavouriteCharacters, setSetting } 
 import { state } from "../../core/state";
 import { setWardrobe, wardrobeCharacters } from "../../core/wardrobe";
 import { loadLayout, type GroupRef, type PanelLayout, type Side } from "./panelLayout";
+import { deviceKind } from "./deviceKind";
 import type { TabId } from "./tabs";
 import { parseLayoutFile, type LayoutFile } from "./layoutFile";
 import { clearSharedLayout, mirrorLayout } from "./layoutStorage";
@@ -22,7 +23,7 @@ export function commit() {
   if (dragging.value === null) return;
   setSetting("layoutViewportPortrait", dragging.value);
   dragging.value = null;
-  mirrorLayout(loadLayout(settings.panelLayout, settings.tabOrder), settings.layoutViewportPortrait);
+  mirrorLayout(loadLayout(settings.panelLayout, settings.tabOrder, deviceKind()), settings.layoutViewportPortrait);
 }
 
 export const layoutChanged = () => settings.layoutViewportPortrait !== 0 || settings.panelLayout !== "" || settings.tabOrder.length > 0;
@@ -36,7 +37,7 @@ export function resetLayout() {
 
 /** The landscape panel arrangement; a draft overrides the saved one while something is dragged. */
 const draftPanels = ref<PanelLayout | null>(null);
-const savedPanels = computed(() => loadLayout(settings.panelLayout, settings.tabOrder));
+const savedPanels = computed(() => loadLayout(settings.panelLayout, settings.tabOrder, deviceKind()));
 export const panels = computed(() => draftPanels.value ?? savedPanels.value);
 
 export const previewPanels = (layout: PanelLayout) => (draftPanels.value = layout);

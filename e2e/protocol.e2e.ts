@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "puppeteer";
-import { joinAs, launch, openCharacterPicker, openClient, settle, spectate, starCharacter, startServer, wires, type Server } from "./harness";
+import { joinAs, launch, openCharacterPicker, openClient, settle, showTab, spectate, starCharacter, startServer, wires, type Server } from "./harness";
 
 let server: Server;
 let browser: Browser;
@@ -62,14 +62,14 @@ describe("protocol", () => {
     expect((await icLog(listener)).some((e) => e?.includes("Edgeworth") && e.includes("objection overruled"))).toBe(true);
     // Edgeworth's char.ini asks for the AA chatbox; there's no setting to override it.
     await listener.waitForFunction(() => (document.getElementById("chatbox_theme") as HTMLLinkElement).href.endsWith("/styles/chatbox/aa.css"));
-    await listener.click('[data-tab="settings"]');
+    await showTab(listener, "settings");
     expect(await listener.evaluate(() => document.querySelector(".settings, .panel[aria-label='Settings']")?.textContent?.includes("Chatbox style"))).toBe(false);
   });
 
   test("OOC chat goes out and comes back", async () => {
     const page = await openClient(browser, server);
     await spectate(page);
-    await page.click('[data-tab="ooc"]');
+    await showTab(page, "ooc");
     await page.type('[aria-label="OOC message"]', "hello out of character");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelector('[aria-label="Out-of-character chat"]')?.textContent?.includes("hello out of character"));
@@ -79,7 +79,7 @@ describe("protocol", () => {
   test("OOC uses a custom name when set, else the showname or character name", async () => {
     const page = await openClient(browser, server);
     await joinAs(page, "Phoenix");
-    await page.click('[data-tab="ooc"]');
+    await showTab(page, "ooc");
     expect(await page.$('[aria-label="Custom OOC name"]')).toBeNull();
     await page.click('[aria-label="Change OOC name"]');
     expect(await page.$('[aria-label="Custom OOC name"]')).not.toBeNull();
@@ -111,7 +111,7 @@ describe("protocol", () => {
     await spectate(player);
     await spectate(watcher);
     const ooc = async (text: string) => {
-      await player.click('[data-tab="ooc"]');
+      await showTab(player, "ooc");
       await player.type('[aria-label="OOC message"]', text);
       await player.keyboard.press("Enter");
       await player.waitForFunction((t) => document.querySelector('[aria-label="Out-of-character chat"]')?.textContent?.includes(t), {}, text);
@@ -120,7 +120,7 @@ describe("protocol", () => {
     const guest = wires(player).find((w) => w.startsWith("C: CT#"))!.split("#")[1];
     await clickButton(player, ".panel", "Change character");
     await joinAs(player, "Phoenix");
-    await watcher.click('[data-tab="players"]');
+    await showTab(watcher, "players");
     const listed = (want: string) =>
       watcher.waitForFunction((w) => [...document.querySelectorAll(".players .name")].some((n) => n.textContent?.replace(/\s+/g, " ").trim() === w), {}, want);
     await listed(`Phoenix [${guest}]`);
@@ -131,7 +131,7 @@ describe("protocol", () => {
   test("moving to an area, and a locked area refusing", async () => {
     const page = await openClient(browser, server);
     await joinAs(page, "Phoenix");
-    await page.click('[data-tab="areas"]');
+    await showTab(page, "areas");
     await clickButton(page, ".areas", "Courtroom");
     await page.waitForFunction(() => document.querySelector('[aria-label="In-character log"]')?.textContent?.includes("Courtroom"));
     await clickButton(page, ".areas", "Lobby");
@@ -142,7 +142,7 @@ describe("protocol", () => {
   test("playing a track shows it as now playing", async () => {
     const page = await openClient(browser, server);
     await spectate(page);
-    await page.click('[data-tab="music"]');
+    await showTab(page, "music");
     await clickButton(page, ".music", "Trial");
     await page.waitForFunction(() => document.querySelector(".music .now-title")?.textContent?.includes("Trial"));
   });
@@ -152,7 +152,7 @@ describe("protocol", () => {
     const other = await openClient(browser, server);
     await spectate(page);
     await spectate(other);
-    await page.click('[data-tab="evidence"]');
+    await showTab(page, "evidence");
     await clickButton(page, ".evidence", "Add evidence");
     const name = `Badge ${Date.now()}`;
     await page.type('.evidence .editor input[required]', name);
